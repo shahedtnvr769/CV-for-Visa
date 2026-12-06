@@ -3,7 +3,7 @@ try {
     if (typeof createClient !== "undefined") createClientFn = createClient;
     else if (window.supabase?.createClient) createClientFn = window.supabase.createClient;
     else if (window.createClient) createClientFn = window.createClient;
-} catch(e){}
+} catch (e) { }
 
 var SUPABASE_URL = "https://pupdbhmgirsnksujzfnd.supabase.co";
 var SUPABASE_ANON_KEY = "sb_publishable_67Y1zZG0Sn0sGkizvuNWjA_66RENHhq";
@@ -291,7 +291,7 @@ async function isEmailRegisteredInSupabase(email) {
                 }
             }
         }
-    } catch(e) {}
+    } catch (e) { }
 
     // 2. Supabase SDK Fallback
     if (supabase) {
@@ -314,7 +314,7 @@ async function isEmailRegisteredInSupabase(email) {
                     return false;
                 }
             }
-        } catch(e) {}
+        } catch (e) { }
     }
 
     const localUsers = JSON.parse(localStorage.getItem("registered_users") || localStorage.getItem("cv_registered_users") || "[]");
@@ -352,7 +352,7 @@ async function resetPasswordInSupabase(email, newPassword) {
                 body: JSON.stringify({ password: newPassword, last_login: new Date().toISOString() })
             });
         }
-    } catch(e) {}
+    } catch (e) { }
 
     return true;
 }
@@ -374,7 +374,7 @@ async function fetchVisitorGeoLocation() {
                 return parsed;
             }
         }
-    } catch (e) {}
+    } catch (e) { }
 
     if (_visitorGeoPromise) return _visitorGeoPromise;
 
@@ -492,7 +492,7 @@ async function fetchVisitorGeoLocation() {
         if (merged && (merged.country || merged.city)) {
             try {
                 sessionStorage.setItem("cv_visitor_geo_v2", JSON.stringify(merged));
-            } catch (e) {}
+            } catch (e) { }
             return merged;
         }
         return null;
@@ -624,13 +624,13 @@ async function requestExactBrowserGpsLocation(existingIpGeo) {
 
         let ipGeo = existingIpGeo || null;
         if (!ipGeo) {
-            try { ipGeo = await fetchVisitorGeoLocation(); } catch (e) {}
+            try { ipGeo = await fetchVisitorGeoLocation(); } catch (e) { }
         }
 
         let rev = null;
         try {
             rev = await reverseGeocodeExactCoords(lat, lon);
-        } catch (e) {}
+        } catch (e) { }
 
         const gpsGeo = {
             ip: (ipGeo && ipGeo.ip) || "",
@@ -648,7 +648,7 @@ async function requestExactBrowserGpsLocation(existingIpGeo) {
 
         try {
             sessionStorage.setItem("cv_visitor_geo_v2", JSON.stringify(gpsGeo));
-        } catch (e) {}
+        } catch (e) { }
 
         return { ok: true, geo: gpsGeo };
     } catch (err) {
@@ -705,7 +705,7 @@ async function syncUserGeoToSupabase(email, geo) {
                     .eq("email", cleanEmail);
                 if (!error) return true;
             }
-        } catch (e) {}
+        } catch (e) { }
 
         try {
             const res = await fetch(`${SUPABASE_URL}/rest/v1/users_db?email=eq.${encodeURIComponent(cleanEmail)}`, {
@@ -718,7 +718,7 @@ async function syncUserGeoToSupabase(email, geo) {
                 body: JSON.stringify(updatesObj)
             });
             return res.ok;
-        } catch (e) {}
+        } catch (e) { }
         return false;
     };
 
@@ -756,14 +756,14 @@ async function syncUserToSupabase(name, email, password, avatar_url, geoInput) {
                     basePayload.avatar_url = found.avatar;
                 }
             }
-        } catch(e) {}
+        } catch (e) { }
     }
 
     let resolvedGeo = geoInput || null;
     if (!resolvedGeo) {
         try {
             resolvedGeo = await fetchVisitorGeoLocation();
-        } catch (e) {}
+        } catch (e) { }
     }
 
     const payloadExtended = (resolvedGeo && (resolvedGeo.country || resolvedGeo.city))
@@ -846,7 +846,7 @@ async function fetchUserByEmail(email) {
                 .maybeSingle();
             if (!error && data) return data;
         }
-    } catch (e) {}
+    } catch (e) { }
 
     // 2. Direct REST fallback
     try {
@@ -860,7 +860,7 @@ async function fetchUserByEmail(email) {
             const list = await res.json();
             if (Array.isArray(list) && list.length > 0) return list[0];
         }
-    } catch (e) {}
+    } catch (e) { }
 
     return null;
 }
@@ -871,7 +871,7 @@ async function fetchUserByEmail(email) {
 async function updateUserProfileInSupabase(email, updates) {
     if (!email || !updates) return false;
     const cleanEmail = email.toLowerCase().trim();
-    
+
     // Attempt 1: Try updating with Supabase SDK client (including avatar_url)
     try {
         if (supabase) {
@@ -989,7 +989,7 @@ async function fetchUserCvsFromSupabase(userEmail) {
             .order("updated_at", { ascending: false });
 
         if (error) throw error;
-        
+
         return (data || []).map(row => {
             const settings = row.customizer_settings || row.customizerSettings || {
                 font: "inter",
@@ -1042,7 +1042,7 @@ async function deleteCvFromSupabase(docId) {
             }
         });
         return res.ok;
-    } catch(e) {
+    } catch (e) {
         return false;
     }
 }
@@ -1128,7 +1128,7 @@ function initSupabaseAuthListener(onUserLoggedIn, onOAuthError) {
                     const hParams = new URLSearchParams(rawHash);
                     const sParams = new URLSearchParams(rawSearch);
                     errDesc = hParams.get("error_description") || sParams.get("error_description") || hParams.get("error") || sParams.get("error") || errDesc;
-                } catch(e) {}
+                } catch (e) { }
 
                 console.warn("Supabase OAuth redirect error in URL:", errDesc);
                 history.replaceState(null, "", window.location.pathname);
@@ -1142,7 +1142,7 @@ function initSupabaseAuthListener(onUserLoggedIn, onOAuthError) {
         if (!supabase || !supabase.auth) return;
 
         // Check active session immediately on page load (for OAuth redirect recovery)
-                // Check active session immediately on page load (for OAuth redirect recovery)
+        // Check active session immediately on page load (for OAuth redirect recovery)
         supabase.auth.getSession().then(({ data }) => {
             if (data && data.session && data.session.user) {
                 const u = data.session.user;
@@ -1154,7 +1154,7 @@ function initSupabaseAuthListener(onUserLoggedIn, onOAuthError) {
                     onUserLoggedIn({ name, email, avatar, provider });
                 }
             }
-        }).catch(() => {});
+        }).catch(() => { });
 
         supabase.auth.onAuthStateChange((event, session) => {
             if (session && session.user) {
@@ -1168,7 +1168,7 @@ function initSupabaseAuthListener(onUserLoggedIn, onOAuthError) {
                 }
             }
         });
-    } catch(e) {}
+    } catch (e) { }
 }
 
 if (typeof window !== "undefined") {
