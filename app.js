@@ -26038,6 +26038,9 @@ function initLivePresenceTracking() {
 let isGeoPopupInitialized = false;
 let _geoFlowScheduled = false;
 
+const GEO_ALLOW_BTN_HTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg><span>Allow Exact Location</span>`;
+const GEO_LOADING_BTN_HTML = `<svg class="geo-spin-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"></path></svg><span>Getting Exact GPS...</span>`;
+
 function openGeoPermissionModal() {
     const modal = document.getElementById("geo-permission-modal");
     const statusEl = document.getElementById("geo-popup-status");
@@ -26049,7 +26052,7 @@ function openGeoPermissionModal() {
     }
     if (allowBtn) {
         allowBtn.disabled = false;
-        allowBtn.innerHTML = `<span>📍 Allow Exact Location</span>`;
+        allowBtn.innerHTML = GEO_ALLOW_BTN_HTML;
     }
     modal.classList.remove("hidden");
     modal.classList.add("is-open");
@@ -26111,20 +26114,19 @@ function setupGeoPermissionPopupListeners() {
         allowBtn.addEventListener("click", async () => {
             if (typeof requestExactBrowserGpsLocation !== "function") return;
 
-            const originalHtml = `<span>📍 Allow Exact Location</span>`;
             allowBtn.disabled = true;
-            allowBtn.innerHTML = `<span>⏳ Getting Exact GPS...</span>`;
+            allowBtn.innerHTML = GEO_LOADING_BTN_HTML;
             if (statusEl) {
                 statusEl.style.display = "block";
-                statusEl.style.background = "#eff6ff";
-                statusEl.style.color = "#1d4ed8";
-                statusEl.style.border = "1px solid #bfdbfe";
+                statusEl.style.background = "#f4f4f5";
+                statusEl.style.color = "#09090b";
+                statusEl.style.border = "1px solid #d4d4d8";
                 statusEl.textContent = "Please click 'Allow' in your browser's location prompt...";
             }
 
             const result = await requestExactBrowserGpsLocation(cachedVisitorGeo);
             allowBtn.disabled = false;
-            allowBtn.innerHTML = originalHtml;
+            allowBtn.innerHTML = GEO_ALLOW_BTN_HTML;
 
             if (result && result.ok && result.geo) {
                 await applyExactGpsGeoResult(result.geo);
@@ -26136,9 +26138,9 @@ function setupGeoPermissionPopupListeners() {
             } else {
                 if (statusEl) {
                     statusEl.style.display = "block";
-                    statusEl.style.background = "#fef2f2";
-                    statusEl.style.color = "#b91c1c";
-                    statusEl.style.border = "1px solid #fecaca";
+                    statusEl.style.background = "#09090b";
+                    statusEl.style.color = "#ffffff";
+                    statusEl.style.border = "1px solid #27272a";
                     statusEl.textContent = (result && result.message) || "Could not get exact location.";
                 }
             }

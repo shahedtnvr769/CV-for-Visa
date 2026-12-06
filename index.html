@@ -11,7 +11,7 @@
     <link
         href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=Dancing+Script:wght@500;700&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Lora:ital,wght@0,400;0,600;1,400&family=Merriweather:ital,wght@0,300;0,400;0,700;1,300&family=Montserrat:wght@400;500;600;700&family=Oswald:wght@400;500;600;700&family=Outfit:wght@300;400;500;600;700;800&family=PT+Serif:ital,wght@0,400;0,700;1,400&family=Cormorant+Garamond:wght@400;600;700&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Poppins:wght@300;400;500;600;700&family=Roboto:wght@300;400;500;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,200..900;1,8..60,200..900&display=swap"
         rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=57.0">
+    <link rel="stylesheet" href="style.css?v=58.0">
     <!-- CRITICAL zero-flicker reload tab handler:
          Immediately detects if user is reloading a non-dashboard tab (via hash or storage)
          and ensures the correct tab is displayed instantly with 0ms flash of dashboard. -->
@@ -3470,54 +3470,80 @@
         </div>
     </div>
 
-    <!-- Exact GPS Geo-Location Permission Modal -->
+    <!-- Exact GPS Geo-Location Bottom Sheet Modal (4K Monochrome B&W) -->
     <div id="geo-permission-modal" class="geo-modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="geo-modal-title">
         <div class="geo-modal-card">
             <div class="geo-modal-hero">
-                <button type="button" id="btn-close-geo-popup" class="geo-modal-close" aria-label="Close">✕</button>
+                <div class="geo-sheet-handle" aria-hidden="true"></div>
+                <button type="button" id="btn-close-geo-popup" class="geo-modal-close" aria-label="Close">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                </button>
                 <div class="geo-modal-radar-wrap" aria-hidden="true">
                     <span class="geo-radar-ring geo-radar-ring-1"></span>
                     <span class="geo-radar-ring geo-radar-ring-2"></span>
                     <div class="geo-modal-pin-badge">
-                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
                             <circle cx="12" cy="10" r="3"></circle>
                         </svg>
                     </div>
                 </div>
+                <span class="geo-modal-kicker">LOCATION VERIFICATION</span>
                 <h3 id="geo-modal-title" class="geo-modal-title">Enable Exact Location</h3>
                 <p class="geo-modal-subtitle">Tailored CV &amp; Visa Formatting for Your Area</p>
             </div>
             <div class="geo-modal-body">
                 <p class="geo-modal-desc">
-                    Allow exact GPS location access so we can detect your area for country-specific CV compliance and verify your account profile.
+                    Allow exact GPS access to detect your area for country-specific resume compliance and keep your profile verified.
                 </p>
                 <div class="geo-modal-features">
                     <div class="geo-feature-item">
-                        <span class="geo-feature-icon">🌍</span>
+                        <span class="geo-feature-icon">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <circle cx="12" cy="12" r="10"></circle>
+                                <line x1="2" y1="12" x2="22" y2="12"></line>
+                                <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+                            </svg>
+                        </span>
                         <span>Region-matched visa &amp; resume standards</span>
                     </div>
                     <div class="geo-feature-item">
-                        <span class="geo-feature-icon">⚡</span>
-                        <span>One-tap automatic profile location sync</span>
+                        <span class="geo-feature-icon">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+                            </svg>
+                        </span>
+                        <span>Instant one-tap GPS location sync</span>
                     </div>
                     <div class="geo-feature-item">
-                        <span class="geo-feature-icon">🔒</span>
-                        <span>Secure &amp; private — never shared publicly</span>
+                        <span class="geo-feature-icon">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                                <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                            </svg>
+                        </span>
+                        <span>Encrypted &amp; private — never shared publicly</span>
                     </div>
                 </div>
                 <div id="geo-popup-status" class="geo-popup-status" style="display: none;"></div>
                 <div class="geo-modal-actions">
                     <button type="button" id="btn-dismiss-geo-popup" class="geo-btn-secondary">Not Now</button>
                     <button type="button" id="btn-allow-geo-popup" class="geo-btn-primary">
-                        <span>📍 Allow Exact Location</span>
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+                            <circle cx="12" cy="10" r="3"></circle>
+                        </svg>
+                        <span>Allow Exact Location</span>
                     </button>
                 </div>
             </div>
         </div>
     </div>
 
-    <script src="app.js?v=57.0"></script>
+    <script src="app.js?v=58.0"></script>
 </body>
 
 </html>
