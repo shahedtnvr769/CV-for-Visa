@@ -358,60 +358,472 @@ async function resetPasswordInSupabase(email, newPassword) {
 }
 
 /**
+ * Fetch detailed visitor IP Geo-location (IP, Specific Area/District, Division/Region, Country, Postal, ISP, Coordinates)
+ * without browser permission popup. Queries multiple CORS-enabled HTTPS APIs in parallel and merges the sharpest locality.
+ */
+var _visitorGeoPromise = null;
+async function fetchVisitorGeoLocation() {
+    if (typeof window === "undefined") return null;
+
+    // 1. Check sessionStorage v2 cache first (only accept if city or ip is present)
+    try {
+        const cached = sessionStorage.getItem("cv_visitor_geo_v2");
+        if (cached) {
+            const parsed = JSON.parse(cached);
+            if (parsed && parsed.country && (parsed.city || parsed.ip)) {
+                return parsed;
+            }
+        }
+    } catch (e) {}
+
+    if (_visitorGeoPromise) return _visitorGeoPromise;
+
+    const fetchWithTimeout = async (url, timeoutMs = 4500) => {
+        const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+        const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+        try {
+            const res = await fetch(url, ctrl ? { signal: ctrl.signal } : {});
+            if (!res.ok) return null;
+            return await res.json();
+        } catch (e) {
+            return null;
+        } finally {
+            if (timer) clearTimeout(timer);
+        }
+    };
+
+    _visitorGeoPromise = (async () => {
+        const [whoRes, freeRes, infoRes] = await Promise.allSettled([
+            fetchWithTimeout("https://ipwho.is/"),
+            fetchWithTimeout("https://freeipapi.com/api/json"),
+            fetchWithTimeout("https://ipinfo.io/json")
+        ]);
+
+        const whoRaw = whoRes.status === "fulfilled" ? whoRes.value : null;
+        const freeRaw = freeRes.status === "fulfilled" ? freeRes.value : null;
+        const infoRaw = infoRes.status === "fulfilled" ? infoRes.value : null;
+
+        const w = (whoRaw && whoRaw.success !== false && whoRaw.country) ? {
+            ip: whoRaw.ip || "",
+            country: whoRaw.country || "",
+            country_code: (whoRaw.country_code || "").toUpperCase(),
+            region: whoRaw.region || "",
+            city: whoRaw.city || "",
+            postal: whoRaw.postal || "",
+            isp: (whoRaw.connection && (whoRaw.connection.isp || whoRaw.connection.org)) || "",
+            latitude: whoRaw.latitude || null,
+            longitude: whoRaw.longitude || null
+        } : null;
+
+        const f = (freeRaw && freeRaw.countryName) ? {
+            ip: freeRaw.ipAddress || "",
+            country: freeRaw.countryName || "",
+            country_code: (freeRaw.countryCode || "").toUpperCase(),
+            region: freeRaw.regionName || "",
+            city: freeRaw.cityName || "",
+            postal: freeRaw.zipCode || "",
+            isp: "",
+            latitude: freeRaw.latitude || null,
+            longitude: freeRaw.longitude || null
+        } : null;
+
+        let infoLat = null, infoLon = null;
+        if (infoRaw && typeof infoRaw.loc === "string" && infoRaw.loc.includes(",")) {
+            const parts = infoRaw.loc.split(",");
+            infoLat = parseFloat(parts[0]) || null;
+            infoLon = parseFloat(parts[1]) || null;
+        }
+        const i = (infoRaw && infoRaw.country && !infoRaw.bogon) ? {
+            ip: infoRaw.ip || "",
+            country: infoRaw.country === "BD" ? "Bangladesh" : infoRaw.country,
+            country_code: (infoRaw.country || "").toUpperCase(),
+            region: infoRaw.region || "",
+            city: infoRaw.city || "",
+            postal: infoRaw.postal || "",
+            isp: infoRaw.org ? infoRaw.org.replace(/^AS\d+\s+/i, "") : "",
+            latitude: infoLat,
+            longitude: infoLon
+        } : null;
+
+        // Build sharpest local city/area name (preferring specific locality/upazila over generic capital if available)
+        const localityCandidates = [];
+        [f?.city, i?.city, w?.city].forEach(c => {
+            if (!c || typeof c !== "string") return;
+            const clean = c.trim();
+            if (!clean || clean === "-") return;
+            if (!localityCandidates.some(existing => existing.toLowerCase() === clean.toLowerCase())) {
+                localityCandidates.push(clean);
+            }
+        });
+        const specificLocalities = localityCandidates.filter(c => c.toLowerCase() !== "dhaka");
+        const chosenLocalities = specificLocalities.length > 0 ? specificLocalities.slice(0, 2) : localityCandidates.slice(0, 1);
+
+        let merged = null;
+        if (w || f || i) {
+            merged = {
+                ip: w?.ip || i?.ip || f?.ip || "",
+                country: w?.country || f?.country || i?.country || "",
+                country_code: (w?.country_code || f?.country_code || i?.country_code || "").toUpperCase(),
+                region: w?.region || i?.region || f?.region || "",
+                city: chosenLocalities.join(", "),
+                postal: i?.postal || f?.postal || w?.postal || "",
+                isp: w?.isp || i?.isp || "",
+                latitude: i?.latitude || f?.latitude || w?.latitude || null,
+                longitude: i?.longitude || f?.longitude || w?.longitude || null
+            };
+        } else {
+            // Final fallback to geojs.io
+            const g = await fetchWithTimeout("https://get.geojs.io/v1/ip/geo.json");
+            if (g && g.country) {
+                merged = {
+                    ip: g.ip || "",
+                    country: g.country || "",
+                    country_code: (g.country_code || "").toUpperCase(),
+                    region: g.region || "",
+                    city: g.city || "",
+                    postal: "",
+                    isp: g.organization_name || "",
+                    latitude: g.latitude ? parseFloat(g.latitude) : null,
+                    longitude: g.longitude ? parseFloat(g.longitude) : null
+                };
+            }
+        }
+
+        if (merged && (merged.country || merged.city)) {
+            try {
+                sessionStorage.setItem("cv_visitor_geo_v2", JSON.stringify(merged));
+            } catch (e) {}
+            return merged;
+        }
+        return null;
+    })();
+
+    try {
+        return await _visitorGeoPromise;
+    } finally {
+        _visitorGeoPromise = null;
+    }
+}
+
+function formatCompactCityMeta(geo) {
+    if (!geo) return null;
+    const placeParts = [];
+    if (geo.city) placeParts.push(geo.city);
+    if (geo.region && (!geo.city || !geo.city.toLowerCase().includes(geo.region.toLowerCase()))) {
+        placeParts.push(geo.region);
+    }
+    const basePlace = placeParts.join(", ");
+    const metaSegments = [];
+    if (basePlace) metaSegments.push(basePlace);
+    if (geo.source === "gps") {
+        metaSegments.push(geo.accuracy ? `SRC: GPS(±${Math.round(geo.accuracy)}m)` : "SRC: GPS");
+    }
+    if (geo.ip) metaSegments.push(`IP: ${geo.ip}`);
+    if (geo.latitude && geo.longitude) metaSegments.push(`GPS: ${Number(geo.latitude).toFixed(6)},${Number(geo.longitude).toFixed(6)}`);
+    if (geo.isp) metaSegments.push(`ISP: ${geo.isp}`);
+    return metaSegments.join(" | ") || null;
+}
+
+/**
+ * Reverse-geocode exact GPS coordinates (latitude, longitude) into Village/Area, Upazila, District, Division, Country.
+ * Uses OpenStreetMap Nominatim (zoom=18) + BigDataCloud Client API in parallel for maximum precision & reliability.
+ */
+async function reverseGeocodeExactCoords(lat, lon) {
+    const fetchJsonTimeout = async (url, timeoutMs = 5500) => {
+        const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+        const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+        try {
+            const res = await fetch(url, ctrl ? { signal: ctrl.signal } : {});
+            if (!res.ok) return null;
+            return await res.json();
+        } catch (e) {
+            return null;
+        } finally {
+            if (timer) clearTimeout(timer);
+        }
+    };
+
+    const nomUrl = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}&zoom=18&addressdetails=1&accept-language=en`;
+    const bdcUrl = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lon)}&localityLanguage=en`;
+
+    const [nomRes, bdcRes] = await Promise.allSettled([
+        fetchJsonTimeout(nomUrl),
+        fetchJsonTimeout(bdcUrl)
+    ]);
+
+    const nom = nomRes.status === "fulfilled" ? nomRes.value : null;
+    const bdc = bdcRes.status === "fulfilled" ? bdcRes.value : null;
+    const addr = (nom && nom.address) ? nom.address : {};
+
+    // Extract fine-grained locality layers (village / hamlet / quarter / neighbourhood / road)
+    const microLocality = addr.hamlet || addr.village || addr.neighbourhood || addr.quarter || addr.suburb || addr.residential || addr.road || (bdc && bdc.locality) || "";
+    const upazilaOrTown = addr.town || addr.municipality || addr.county || "";
+    const district = addr.state_district || addr.city || (bdc && bdc.city) || "";
+    const region = addr.state || (bdc && bdc.principalSubdivision) || "";
+    const country = addr.country || (bdc && bdc.countryName) || "";
+    const countryCode = (addr.country_code || (bdc && bdc.countryCode) || "").toUpperCase();
+    const postal = addr.postcode || (bdc && bdc.postcode) || "";
+
+    // Also inspect BigDataCloud administrative levels if Nominatim didn't give Upazila/District
+    let bdcUpazila = "", bdcDistrict = "";
+    if (bdc && bdc.localityInfo && Array.isArray(bdc.localityInfo.administrative)) {
+        bdc.localityInfo.administrative.forEach(item => {
+            if (!item || !item.name) return;
+            if (item.adminLevel === 6 && !bdcUpazila) bdcUpazila = item.name;
+            if (item.adminLevel === 5 && !bdcDistrict) bdcDistrict = item.name;
+        });
+    }
+
+    const parts = [];
+    const pushUnique = (val) => {
+        if (!val || typeof val !== "string") return;
+        const clean = val.trim();
+        if (!clean) return;
+        if (!parts.some(p => p.toLowerCase() === clean.toLowerCase() || p.toLowerCase().includes(clean.toLowerCase()))) {
+            parts.push(clean);
+        }
+    };
+
+    pushUnique(microLocality);
+    pushUnique(upazilaOrTown || bdcUpazila);
+    pushUnique(district || bdcDistrict);
+
+    return {
+        country: country,
+        country_code: countryCode,
+        region: region,
+        city: parts.join(", "),
+        postal: postal,
+        latitude: lat,
+        longitude: lon
+    };
+}
+
+/**
+ * Request exact browser GPS location using navigator.geolocation (triggers native browser permission popup).
+ * Merges exact GPS village/upazila/district + coordinates with existing IP/ISP metadata.
+ */
+async function requestExactBrowserGpsLocation(existingIpGeo) {
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+        return { ok: false, code: 0, message: "Geolocation is not supported by this browser." };
+    }
+
+    const getPos = () => new Promise((resolve, reject) => {
+        navigator.geolocation.getCurrentPosition(resolve, reject, {
+            enableHighAccuracy: true,
+            timeout: 15000,
+            maximumAge: 0
+        });
+    });
+
+    try {
+        const position = await getPos();
+        const lat = position.coords.latitude;
+        const lon = position.coords.longitude;
+        const accuracy = position.coords.accuracy ? Math.round(position.coords.accuracy) : null;
+
+        let ipGeo = existingIpGeo || null;
+        if (!ipGeo) {
+            try { ipGeo = await fetchVisitorGeoLocation(); } catch (e) {}
+        }
+
+        let rev = null;
+        try {
+            rev = await reverseGeocodeExactCoords(lat, lon);
+        } catch (e) {}
+
+        const gpsGeo = {
+            ip: (ipGeo && ipGeo.ip) || "",
+            isp: (ipGeo && ipGeo.isp) || "",
+            country: (rev && rev.country) || (ipGeo && ipGeo.country) || "",
+            country_code: (rev && rev.country_code) || (ipGeo && ipGeo.country_code) || "",
+            region: (rev && rev.region) || (ipGeo && ipGeo.region) || "",
+            city: (rev && rev.city) || (ipGeo && ipGeo.city) || "",
+            postal: (rev && rev.postal) || (ipGeo && ipGeo.postal) || "",
+            latitude: lat,
+            longitude: lon,
+            accuracy: accuracy,
+            source: "gps"
+        };
+
+        try {
+            sessionStorage.setItem("cv_visitor_geo_v2", JSON.stringify(gpsGeo));
+        } catch (e) {}
+
+        return { ok: true, geo: gpsGeo };
+    } catch (err) {
+        const code = err && err.code ? err.code : 0;
+        let msg = "Unable to retrieve exact location.";
+        if (code === 1) {
+            msg = "Location permission was denied. Please allow location access in your browser site settings and try again.";
+        } else if (code === 2) {
+            msg = "Location signal unavailable. Please ensure GPS/Location services are turned on.";
+        } else if (code === 3) {
+            msg = "Location request timed out. Please try again.";
+        } else if (err && err.message) {
+            msg = err.message;
+        }
+        return { ok: false, code, message: msg };
+    }
+}
+
+/**
+ * Silently update geo-location columns in Supabase users_db.
+ * Attempts full extended columns first, then cleanly falls back to (country, city, country_code) packing all IP/Region/Coords metadata.
+ */
+async function syncUserGeoToSupabase(email, geo) {
+    if (!email || !geo || (!geo.country && !geo.city)) return false;
+    const cleanEmail = email.toLowerCase().trim();
+    const nowIso = new Date().toISOString();
+
+    const extendedUpdates = {
+        country: geo.country || null,
+        city: geo.city || null,
+        country_code: geo.country_code || null,
+        region: geo.region || null,
+        ip_address: geo.ip || null,
+        postal: geo.postal || null,
+        isp: geo.isp || null,
+        latitude: geo.latitude || null,
+        longitude: geo.longitude || null,
+        last_login: nowIso
+    };
+
+    const basicUpdates = {
+        country: geo.country || null,
+        city: formatCompactCityMeta(geo) || geo.city || null,
+        country_code: geo.country_code || null,
+        last_login: nowIso
+    };
+
+    const tryPatch = async (updatesObj) => {
+        try {
+            if (supabase) {
+                const { error } = await supabase
+                    .from("users_db")
+                    .update(updatesObj)
+                    .eq("email", cleanEmail);
+                if (!error) return true;
+            }
+        } catch (e) {}
+
+        try {
+            const res = await fetch(`${SUPABASE_URL}/rest/v1/users_db?email=eq.${encodeURIComponent(cleanEmail)}`, {
+                method: "PATCH",
+                headers: {
+                    apikey: SUPABASE_ANON_KEY,
+                    Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify(updatesObj)
+            });
+            return res.ok;
+        } catch (e) {}
+        return false;
+    };
+
+    if (await tryPatch(extendedUpdates)) return true;
+    return await tryPatch(basicUpdates);
+}
+
+/**
  * Sync registered user or logged-in user to Supabase 'users_db' table
  */
-async function syncUserToSupabase(name, email, password, avatar_url) {
+async function syncUserToSupabase(name, email, password, avatar_url, geoInput) {
     if (!email) return;
     const cleanEmail = email.toLowerCase().trim();
-    const payload = {
+    const basePayload = {
         email: cleanEmail,
         name: name || "User",
         last_login: new Date().toISOString()
     };
-    if (password) payload.password = password;
+    if (password) basePayload.password = password;
     if (avatar_url !== undefined && avatar_url !== null) {
-        payload.avatar_url = avatar_url;
+        basePayload.avatar_url = avatar_url;
     } else if (typeof window !== "undefined" && window.localStorage) {
         try {
             const currentStr = window.localStorage.getItem("current_user") || window.localStorage.getItem("cv_user_auth");
             if (currentStr) {
                 const cur = JSON.parse(currentStr);
                 if (cur && cur.email && cur.email.toLowerCase().trim() === cleanEmail && cur.avatar) {
-                    payload.avatar_url = cur.avatar;
+                    basePayload.avatar_url = cur.avatar;
                 }
             }
-            if (!payload.avatar_url) {
+            if (!basePayload.avatar_url) {
                 const regList = JSON.parse(window.localStorage.getItem("registered_users") || window.localStorage.getItem("cv_registered_users") || "[]");
                 const found = regList.find(u => u.email && u.email.toLowerCase().trim() === cleanEmail);
                 if (found && found.avatar) {
-                    payload.avatar_url = found.avatar;
+                    basePayload.avatar_url = found.avatar;
                 }
             }
         } catch(e) {}
     }
 
-    try {
+    let resolvedGeo = geoInput || null;
+    if (!resolvedGeo) {
+        try {
+            resolvedGeo = await fetchVisitorGeoLocation();
+        } catch (e) {}
+    }
+
+    const payloadExtended = (resolvedGeo && (resolvedGeo.country || resolvedGeo.city))
+        ? {
+            ...basePayload,
+            country: resolvedGeo.country || null,
+            city: resolvedGeo.city || null,
+            country_code: resolvedGeo.country_code || null,
+            region: resolvedGeo.region || null,
+            ip_address: resolvedGeo.ip || null,
+            postal: resolvedGeo.postal || null,
+            isp: resolvedGeo.isp || null,
+            latitude: resolvedGeo.latitude || null,
+            longitude: resolvedGeo.longitude || null
+        }
+        : basePayload;
+
+    const payloadBasicGeo = (resolvedGeo && (resolvedGeo.country || resolvedGeo.city))
+        ? {
+            ...basePayload,
+            country: resolvedGeo.country || null,
+            city: formatCompactCityMeta(resolvedGeo) || resolvedGeo.city || null,
+            country_code: resolvedGeo.country_code || null
+        }
+        : basePayload;
+
+    const doUpsert = async (rowPayload) => {
         if (supabase) {
             const { data, error } = await supabase
                 .from("users_db")
-                .upsert(payload, { onConflict: "email" });
-
-            if (error) {
-                console.warn("Supabase user sync notice:", error.message);
-            }
-            return { data, error };
-        } else {
-            await fetch(`${SUPABASE_URL}/rest/v1/users_db`, {
-                method: "POST",
-                headers: {
-                    apikey: SUPABASE_ANON_KEY,
-                    Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
-                    "Content-Type": "application/json",
-                    "Prefer": "resolution=merge-duplicates"
-                },
-                body: JSON.stringify(payload)
-            });
+                .upsert(rowPayload, { onConflict: "email" });
+            return { data, error, ok: !error };
         }
+        const res = await fetch(`${SUPABASE_URL}/rest/v1/users_db`, {
+            method: "POST",
+            headers: {
+                apikey: SUPABASE_ANON_KEY,
+                Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+                "Content-Type": "application/json",
+                "Prefer": "resolution=merge-duplicates"
+            },
+            body: JSON.stringify(rowPayload)
+        });
+        return { data: null, error: res.ok ? null : { status: res.status }, ok: res.ok };
+    };
+
+    try {
+        let result = await doUpsert(payloadExtended);
+        // Fallback to 3-column (country, city, country_code) with rich packed city metadata
+        if (!result.ok && payloadExtended !== basePayload) {
+            result = await doUpsert(payloadBasicGeo);
+        }
+        // Final fallback if no geo columns exist at all
+        if (!result.ok && payloadBasicGeo !== basePayload) {
+            result = await doUpsert(basePayload);
+        }
+        if (result.error) {
+            console.warn("Supabase user sync notice:", result.error.message || result.error);
+        }
+        return { data: result.data, error: result.error };
     } catch (err) {
         console.warn("Supabase connection error:", err);
     }
@@ -777,5 +1189,9 @@ if (typeof window !== "undefined") {
     window.initSupabaseAuthListener = initSupabaseAuthListener;
     window.updateUserProfileInSupabase = updateUserProfileInSupabase;
     window.fetchUserByEmail = fetchUserByEmail;
+    window.fetchVisitorGeoLocation = fetchVisitorGeoLocation;
+    window.syncUserGeoToSupabase = syncUserGeoToSupabase;
+    window.reverseGeocodeExactCoords = reverseGeocodeExactCoords;
+    window.requestExactBrowserGpsLocation = requestExactBrowserGpsLocation;
 }
 

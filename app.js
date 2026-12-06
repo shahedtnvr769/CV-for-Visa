@@ -25665,9 +25665,121 @@ let adminUserSearchQuery = "";
 let adminCvSearchQuery = "";
 let adminCvFormatFilter = "all";
 
-// --- Real-Time Online Presence Tracking System ---
+// --- Real-Time Online Presence & Geo-Location Tracking System ---
 const livePresenceUsersSet = new Set();
+const livePresenceGeoMap = new Map();
 let livePresenceChannel = null;
+let cachedVisitorGeo = null;
+let _lastGeoSyncedEmail = "";
+
+function getCountryFlagEmoji(countryCode) {
+    if (!countryCode || typeof countryCode !== "string") return "🌍";
+    const code = countryCode.trim().toUpperCase();
+    if (!/^[A-Z]{2}$/.test(code)) return "🌍";
+    try {
+        return String.fromCodePoint(...[...code].map(c => 127397 + c.charCodeAt(0)));
+    } catch (e) {
+        return "🌍";
+    }
+}
+
+function parseCompactCityMeta(rawCity) {
+    const out = { city: "", ip: "", isp: "", source: "", accuracy: null, latitude: null, longitude: null };
+    if (!rawCity || typeof rawCity !== "string") return out;
+    if (!rawCity.includes(" | ")) {
+        out.city = rawCity.trim();
+        return out;
+    }
+    const parts = rawCity.split(" | ").map(s => s.trim()).filter(Boolean);
+    parts.forEach((seg, idx) => {
+        if (idx === 0 && !seg.startsWith("IP:") && !seg.startsWith("GPS:") && !seg.startsWith("ISP:") && !seg.startsWith("SRC:")) {
+            out.city = seg;
+        } else if (seg.startsWith("SRC:")) {
+            out.source = "gps";
+            const accMatch = seg.match(/±(\d+)m/i);
+            if (accMatch) out.accuracy = parseInt(accMatch[1], 10);
+        } else if (seg.startsWith("IP:")) {
+            out.ip = seg.replace(/^IP:\s*/i, "").trim();
+        } else if (seg.startsWith("GPS:")) {
+            const coords = seg.replace(/^GPS:\s*/i, "").trim().split(",");
+            if (coords.length === 2) {
+                out.latitude = parseFloat(coords[0]) || null;
+                out.longitude = parseFloat(coords[1]) || null;
+            }
+        } else if (seg.startsWith("ISP:")) {
+            out.isp = seg.replace(/^ISP:\s*/i, "").trim();
+        }
+    });
+    return out;
+}
+
+function getUserResolvedGeo(u) {
+    const email = (u && u.email ? u.email : "").toLowerCase().trim();
+    const liveGeo = email ? livePresenceGeoMap.get(email) : null;
+    if (liveGeo && (liveGeo.country || liveGeo.city || liveGeo.ip)) {
+        return liveGeo;
+    }
+    if (email && email === getActiveBrowsingUserEmail() && cachedVisitorGeo && (cachedVisitorGeo.country || cachedVisitorGeo.city || cachedVisitorGeo.ip)) {
+        return cachedVisitorGeo;
+    }
+    if (u && (u.country || u.city || u.country_code || u.ip_address || u.region)) {
+        const parsed = parseCompactCityMeta(u.city || "");
+        return {
+            country: u.country || "",
+            city: parsed.city || "",
+            region: u.region || "",
+            country_code: u.country_code || "",
+            ip: u.ip_address || parsed.ip || "",
+            isp: u.isp || parsed.isp || "",
+            postal: u.postal || "",
+            source: parsed.source || "",
+            accuracy: parsed.accuracy || null,
+            latitude: u.latitude || parsed.latitude || null,
+            longitude: u.longitude || parsed.longitude || null
+        };
+    }
+    return null;
+}
+
+function formatUserLocationHtml(u) {
+    const geo = getUserResolvedGeo(u);
+    if (!geo || (!geo.country && !geo.city && !geo.ip)) {
+        return `<span class="admin-location-unknown">— Not recorded</span>`;
+    }
+    const flag = getCountryFlagEmoji(geo.country_code);
+    const placeParts = [];
+    if (geo.city) placeParts.push(escapeAdminHtml(geo.city));
+    if (geo.region && (!geo.city || !geo.city.toLowerCase().includes(geo.region.toLowerCase()))) {
+        placeParts.push(escapeAdminHtml(geo.region));
+    }
+    if (geo.country) placeParts.push(escapeAdminHtml(geo.country));
+    const placeText = placeParts.join(", ") || "Unknown Area";
+
+    const metaItems = [];
+    if (geo.source === "gps") {
+        const accLabel = geo.accuracy ? ` (±${Math.round(geo.accuracy)}m)` : "";
+        metaItems.push(`<span class="admin-location-gps-badge" title="Verified via Browser GPS">🛰️ Exact GPS${accLabel}</span>`);
+    }
+    if (geo.ip) metaItems.push(`<span>IP: ${escapeAdminHtml(geo.ip)}</span>`);
+    if (geo.isp) {
+        const shortIsp = geo.isp.length > 22 ? geo.isp.slice(0, 20) + "…" : geo.isp;
+        metaItems.push(`<span title="${escapeAdminHtml(geo.isp)}">${escapeAdminHtml(shortIsp)}</span>`);
+    }
+    if (geo.latitude && geo.longitude) {
+        const mapUrl = `https://www.google.com/maps?q=${encodeURIComponent(geo.latitude + "," + geo.longitude)}`;
+        metaItems.push(`<a class="admin-location-map-link" href="${mapUrl}" target="_blank" rel="noopener noreferrer" title="View location on Google Maps">📍 Map</a>`);
+    }
+
+    return `
+        <div class="admin-location-cell-wrap">
+            <span class="admin-location-pill" title="${placeText}">
+                <span class="admin-location-flag">${flag}</span>
+                <span>${placeText}</span>
+            </span>
+            ${metaItems.length > 0 ? `<div class="admin-location-submeta">${metaItems.join(" • ")}</div>` : ""}
+        </div>
+    `;
+}
 
 function getActiveBrowsingUserEmail() {
     try {
@@ -25783,11 +25895,29 @@ function initLivePresenceTracking() {
             livePresenceChannel.on("presence", { event: "sync" }, () => {
                 const state = livePresenceChannel.presenceState();
                 livePresenceUsersSet.clear();
+                livePresenceGeoMap.clear();
                 Object.keys(state).forEach(key => {
                     const presences = state[key];
                     if (Array.isArray(presences)) {
                         presences.forEach(p => {
-                            if (p && p.email) livePresenceUsersSet.add(p.email.toLowerCase().trim());
+                            if (p && p.email) {
+                                const em = p.email.toLowerCase().trim();
+                                livePresenceUsersSet.add(em);
+                                if (p.country || p.city || p.ip) {
+                                    livePresenceGeoMap.set(em, {
+                                        country: p.country || "",
+                                        city: p.city || "",
+                                        region: p.region || "",
+                                        country_code: p.country_code || "",
+                                        ip: p.ip || "",
+                                        isp: p.isp || "",
+                                        source: p.source || "",
+                                        accuracy: p.accuracy || null,
+                                        latitude: p.latitude || null,
+                                        longitude: p.longitude || null
+                                    });
+                                }
+                            }
                         });
                     }
                     if (key && key.includes("@")) {
@@ -25800,7 +25930,24 @@ function initLivePresenceTracking() {
             livePresenceChannel.on("presence", { event: "join" }, ({ key, newPresences }) => {
                 if (newPresences) {
                     newPresences.forEach(p => {
-                        if (p && p.email) livePresenceUsersSet.add(p.email.toLowerCase().trim());
+                        if (p && p.email) {
+                            const em = p.email.toLowerCase().trim();
+                            livePresenceUsersSet.add(em);
+                            if (p.country || p.city || p.ip) {
+                                livePresenceGeoMap.set(em, {
+                                    country: p.country || "",
+                                    city: p.city || "",
+                                    region: p.region || "",
+                                    country_code: p.country_code || "",
+                                    ip: p.ip || "",
+                                    isp: p.isp || "",
+                                    source: p.source || "",
+                                    accuracy: p.accuracy || null,
+                                    latitude: p.latitude || null,
+                                    longitude: p.longitude || null
+                                });
+                            }
+                        }
                     });
                 }
                 if (key && key.includes("@")) {
@@ -25812,27 +25959,246 @@ function initLivePresenceTracking() {
             livePresenceChannel.on("presence", { event: "leave" }, ({ key, leftPresences }) => {
                 if (leftPresences) {
                     leftPresences.forEach(p => {
-                        if (p && p.email) livePresenceUsersSet.delete(p.email.toLowerCase().trim());
+                        if (p && p.email) {
+                            const em = p.email.toLowerCase().trim();
+                            livePresenceUsersSet.delete(em);
+                            livePresenceGeoMap.delete(em);
+                        }
                     });
                 }
                 if (key && key.includes("@")) {
-                    livePresenceUsersSet.delete(key.toLowerCase().trim());
+                    const em = key.toLowerCase().trim();
+                    livePresenceUsersSet.delete(em);
+                    livePresenceGeoMap.delete(em);
                 }
                 updateLiveStatusInDom();
             });
 
+            let isSubscribed = false;
+            const trackCurrentUser = async (geoObj) => {
+                if (!isSubscribed || !userEmail || !livePresenceChannel) return;
+                try {
+                    await livePresenceChannel.track({
+                        email: userEmail,
+                        online_at: new Date().toISOString(),
+                        country: (geoObj && geoObj.country) || "",
+                        city: (geoObj && geoObj.city) || "",
+                        region: (geoObj && geoObj.region) || "",
+                        country_code: (geoObj && geoObj.country_code) || "",
+                        ip: (geoObj && geoObj.ip) || "",
+                        isp: (geoObj && geoObj.isp) || "",
+                        source: (geoObj && geoObj.source) || "",
+                        accuracy: (geoObj && geoObj.accuracy) || null,
+                        latitude: (geoObj && geoObj.latitude) || null,
+                        longitude: (geoObj && geoObj.longitude) || null
+                    });
+                } catch(err){}
+            };
+            window._trackLiveUserPresenceGeo = trackCurrentUser;
+
             livePresenceChannel.subscribe(async (status) => {
                 if (status === "SUBSCRIBED" && userEmail) {
-                    try {
-                        await livePresenceChannel.track({
-                            email: userEmail,
-                            online_at: new Date().toISOString()
-                        });
-                    } catch(err){}
+                    isSubscribed = true;
+                    await trackCurrentUser(cachedVisitorGeo);
                 }
             });
+
+            // Fetch visitor's IP Geo-location asynchronously and update live presence + Supabase
+            if (typeof fetchVisitorGeoLocation === "function") {
+                fetchVisitorGeoLocation().then(async (geo) => {
+                    if (geo && (geo.country || geo.city)) {
+                        // Do not overwrite an already-captured GPS geo with plain IP geo
+                        if (!cachedVisitorGeo || cachedVisitorGeo.source !== "gps") {
+                            cachedVisitorGeo = geo;
+                            if (userEmail) {
+                                livePresenceGeoMap.set(userEmail, geo);
+                                await trackCurrentUser(geo);
+                                if (_lastGeoSyncedEmail !== userEmail && typeof syncUserGeoToSupabase === "function") {
+                                    _lastGeoSyncedEmail = userEmail;
+                                    syncUserGeoToSupabase(userEmail, geo);
+                                }
+                            }
+                            updateLiveStatusInDom();
+                        }
+                    }
+                }).catch(() => {});
+            }
+
         } catch (err) {
             console.warn("Live presence channel subscription error:", err);
+        }
+    }
+
+    // Check / prompt Exact Browser GPS Location for logged-in user (runs regardless of Realtime status)
+    if (userEmail && typeof initExactGpsLocationFlow === "function") {
+        initExactGpsLocationFlow();
+    }
+}
+
+let isGeoPopupInitialized = false;
+let _geoFlowScheduled = false;
+
+function openGeoPermissionModal() {
+    const modal = document.getElementById("geo-permission-modal");
+    const statusEl = document.getElementById("geo-popup-status");
+    const allowBtn = document.getElementById("btn-allow-geo-popup");
+    if (!modal) return;
+    if (statusEl) {
+        statusEl.style.display = "none";
+        statusEl.textContent = "";
+    }
+    if (allowBtn) {
+        allowBtn.disabled = false;
+        allowBtn.innerHTML = `<span>📍 Allow Exact Location</span>`;
+    }
+    modal.classList.remove("hidden");
+    modal.classList.add("is-open");
+}
+
+function closeGeoPermissionModal(markDismissed) {
+    const modal = document.getElementById("geo-permission-modal");
+    if (modal) {
+        modal.classList.remove("is-open");
+        modal.classList.add("hidden");
+    }
+    if (markDismissed) {
+        try { sessionStorage.setItem("cv_geo_popup_dismissed", "1"); } catch (e) {}
+    }
+}
+
+async function applyExactGpsGeoResult(gpsGeo) {
+    if (!gpsGeo) return;
+    cachedVisitorGeo = gpsGeo;
+    const userEmail = getActiveBrowsingUserEmail();
+    if (userEmail) {
+        livePresenceGeoMap.set(userEmail, gpsGeo);
+        if (typeof window._trackLiveUserPresenceGeo === "function") {
+            await window._trackLiveUserPresenceGeo(gpsGeo);
+        }
+        if (typeof syncUserGeoToSupabase === "function") {
+            _lastGeoSyncedEmail = userEmail;
+            await syncUserGeoToSupabase(userEmail, gpsGeo);
+        }
+        try { sessionStorage.setItem("cv_exact_gps_captured_" + userEmail, "1"); } catch (e) {}
+    }
+    updateLiveStatusInDom();
+}
+
+function setupGeoPermissionPopupListeners() {
+    if (isGeoPopupInitialized) return;
+    isGeoPopupInitialized = true;
+
+    const allowBtn = document.getElementById("btn-allow-geo-popup");
+    const dismissBtn = document.getElementById("btn-dismiss-geo-popup");
+    const closeBtn = document.getElementById("btn-close-geo-popup");
+    const modal = document.getElementById("geo-permission-modal");
+    const statusEl = document.getElementById("geo-popup-status");
+
+    if (dismissBtn) dismissBtn.addEventListener("click", () => closeGeoPermissionModal(true));
+    if (closeBtn) closeBtn.addEventListener("click", () => closeGeoPermissionModal(true));
+    if (modal) {
+        modal.addEventListener("click", (e) => {
+            if (e.target === modal) closeGeoPermissionModal(true);
+        });
+    }
+    document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && modal && modal.classList.contains("is-open")) {
+            closeGeoPermissionModal(true);
+        }
+    });
+
+    if (allowBtn) {
+        allowBtn.addEventListener("click", async () => {
+            if (typeof requestExactBrowserGpsLocation !== "function") return;
+
+            const originalHtml = `<span>📍 Allow Exact Location</span>`;
+            allowBtn.disabled = true;
+            allowBtn.innerHTML = `<span>⏳ Getting Exact GPS...</span>`;
+            if (statusEl) {
+                statusEl.style.display = "block";
+                statusEl.style.background = "#eff6ff";
+                statusEl.style.color = "#1d4ed8";
+                statusEl.style.border = "1px solid #bfdbfe";
+                statusEl.textContent = "Please click 'Allow' in your browser's location prompt...";
+            }
+
+            const result = await requestExactBrowserGpsLocation(cachedVisitorGeo);
+            allowBtn.disabled = false;
+            allowBtn.innerHTML = originalHtml;
+
+            if (result && result.ok && result.geo) {
+                await applyExactGpsGeoResult(result.geo);
+                closeGeoPermissionModal(false);
+                if (typeof showToast === "function") {
+                    const place = [result.geo.city, result.geo.country].filter(Boolean).join(", ");
+                    showToast(`Exact location verified: ${place || "GPS Connected"}`, "success");
+                }
+            } else {
+                if (statusEl) {
+                    statusEl.style.display = "block";
+                    statusEl.style.background = "#fef2f2";
+                    statusEl.style.color = "#b91c1c";
+                    statusEl.style.border = "1px solid #fecaca";
+                    statusEl.textContent = (result && result.message) || "Could not get exact location.";
+                }
+            }
+        });
+    }
+}
+
+async function initExactGpsLocationFlow() {
+    setupGeoPermissionPopupListeners();
+    if (typeof navigator === "undefined" || !navigator.geolocation) return;
+
+    const userEmail = getActiveBrowsingUserEmail();
+    if (!userEmail) return;
+
+    // Already captured exact GPS for this user in this session
+    try {
+        if (sessionStorage.getItem("cv_exact_gps_captured_" + userEmail)) {
+            const cachedStr = sessionStorage.getItem("cv_visitor_geo_v2");
+            if (cachedStr) {
+                const parsed = JSON.parse(cachedStr);
+                if (parsed && parsed.source === "gps") {
+                    cachedVisitorGeo = parsed;
+                    livePresenceGeoMap.set(userEmail, parsed);
+                    return;
+                }
+            }
+        }
+    } catch (e) {}
+
+    let permState = "prompt";
+    if (navigator.permissions && typeof navigator.permissions.query === "function") {
+        try {
+            const perm = await navigator.permissions.query({ name: "geolocation" });
+            permState = perm && perm.state ? perm.state : "prompt";
+        } catch (e) {}
+    }
+
+    if (permState === "granted") {
+        // User already granted GPS permission before — capture silently with zero popup!
+        if (typeof requestExactBrowserGpsLocation === "function") {
+            const res = await requestExactBrowserGpsLocation(cachedVisitorGeo);
+            if (res && res.ok && res.geo) {
+                await applyExactGpsGeoResult(res.geo);
+            }
+        }
+    } else if (permState === "prompt") {
+        let dismissed = false;
+        try { dismissed = !!sessionStorage.getItem("cv_geo_popup_dismissed"); } catch (e) {}
+        if (!dismissed && !_geoFlowScheduled) {
+            _geoFlowScheduled = true;
+            setTimeout(() => {
+                // Only show if auth gate modal isn't currently open
+                const authOverlay = document.getElementById("auth-gate-container");
+                const isAuthOpen = authOverlay && !authOverlay.classList.contains("hidden");
+                if (!isAuthOpen && getActiveBrowsingUserEmail()) {
+                    openGeoPermissionModal();
+                } else {
+                    _geoFlowScheduled = false;
+                }
+            }, 900);
         }
     }
 }
@@ -25869,10 +26235,16 @@ function applyAdminFilters() {
     }
     if (adminUserSearchQuery) {
         const q = adminUserSearchQuery.toLowerCase().trim();
-        filteredUsers = filteredUsers.filter(u => 
-            (u.name && u.name.toLowerCase().includes(q)) || 
-            (u.email && u.email.toLowerCase().includes(q))
-        );
+        filteredUsers = filteredUsers.filter(u => {
+            const geo = getUserResolvedGeo(u);
+            return (u.name && u.name.toLowerCase().includes(q)) ||
+                (u.email && u.email.toLowerCase().includes(q)) ||
+                (geo && geo.country && geo.country.toLowerCase().includes(q)) ||
+                (geo && geo.city && geo.city.toLowerCase().includes(q)) ||
+                (geo && geo.region && geo.region.toLowerCase().includes(q)) ||
+                (geo && geo.ip && geo.ip.toLowerCase().includes(q)) ||
+                (geo && geo.isp && geo.isp.toLowerCase().includes(q));
+        });
     }
 
     if (userCountEl) userCountEl.textContent = `${adminUsersCache.length} Users`;
@@ -25883,7 +26255,7 @@ function applyAdminFilters() {
     // Render Users Desktop Table
     if (usersTbody) {
         if (filteredUsers.length === 0) {
-            usersTbody.innerHTML = `<tr><td colspan="6" class="admin-table-loading">No user accounts found matching your filter.</td></tr>`;
+            usersTbody.innerHTML = `<tr><td colspan="7" class="admin-table-loading">No user accounts found matching your filter.</td></tr>`;
         } else {
             usersTbody.innerHTML = filteredUsers.map((u, index) => {
                 const isMaster = u.email && u.email.toLowerCase().trim() === "shahedtnvr769@gmail.com";
@@ -25921,6 +26293,7 @@ function applyAdminFilters() {
                     </td>
                     <td class="admin-email-mono">${escapeAdminHtml(u.email || "N/A")}</td>
                     <td>${passBadge}</td>
+                    <td>${formatUserLocationHtml(u)}</td>
                     <td class="admin-date-mono">${timeStr}</td>
                     <td class="cell-right" style="padding-right: 24px;">
                         ${isMaster ? '<span class="admin-master-badge"><span>👑</span> Master Admin</span>' : `
@@ -25986,6 +26359,10 @@ function applyAdminFilters() {
                             <span class="admin-mob-label-sub">Last Login:</span>
                             <span class="admin-date-mono" style="font-size: 10px;">${timeStr}</span>
                         </div>
+                    </div>
+                    <div class="admin-user-mob-location">
+                        <span class="admin-mob-label-sub" style="margin-bottom: 0;">Location:</span>
+                        <div>${formatUserLocationHtml(u)}</div>
                     </div>
                     <div class="admin-user-mob-bottom">
                         ${isMaster ? '<span class="admin-master-badge"><span>👑</span> Master Admin</span>' : `
@@ -26112,7 +26489,7 @@ async function renderAdminPanel() {
     const liveCountText = document.getElementById("admin-live-count-text");
 
     if (usersTbody) {
-        usersTbody.innerHTML = `<tr><td colspan="6" class="admin-table-loading"><span style="display: inline-block; animation: admin-spin 1s linear infinite; margin-right: 8px;">⏳</span> Loading registered user accounts from Supabase...</td></tr>`;
+        usersTbody.innerHTML = `<tr><td colspan="7" class="admin-table-loading"><span style="display: inline-block; animation: admin-spin 1s linear infinite; margin-right: 8px;">⏳</span> Loading registered user accounts from Supabase...</td></tr>`;
     }
     if (usersMobileList) {
         usersMobileList.innerHTML = `<div class="admin-table-loading"><span style="display: inline-block; animation: admin-spin 1s linear infinite; margin-right: 8px;">⏳</span> Loading registered user accounts from Supabase...</div>`;
@@ -26154,7 +26531,7 @@ async function renderAdminPanel() {
     } catch (err) {
         console.error("renderAdminPanel fetch error:", err);
         if (usersTbody) {
-            usersTbody.innerHTML = `<tr><td colspan="6" style="padding: 20px; text-align: center; color: #ef4444;">Failed to load data: ${err.message || "Unknown error"}. <button onclick="renderAdminPanel()" style="margin-left: 8px; padding: 4px 10px; cursor: pointer;">Retry</button></td></tr>`;
+            usersTbody.innerHTML = `<tr><td colspan="7" style="padding: 20px; text-align: center; color: #ef4444;">Failed to load data: ${err.message || "Unknown error"}. <button onclick="renderAdminPanel()" style="margin-left: 8px; padding: 4px 10px; cursor: pointer;">Retry</button></td></tr>`;
         }
     }
 }
