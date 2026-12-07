@@ -16949,3 +16949,35 @@ font[style] {
     background: transparent !important;
     color: inherit !important;
 }
+
+.admin-last-active-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.admin-last-active-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    width: fit-content;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    background: #f1f5f9;
+    color: #334155;
+    border: 1px solid #cbd5e1;
+}
+
+.admin-last-active-pill.is-live {
+    background: #ecfdf5;
+    color: #047857;
+    border-color: #a7f3d0;
+}
+
+.admin-last-active-time {
+    font-size: 11px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    color: #64748b;
+}

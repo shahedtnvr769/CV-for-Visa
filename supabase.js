@@ -525,11 +525,11 @@ function formatCompactCityMeta(geo) {
 }
 
 /**
- * Reverse-geocode exact GPS coordinates (latitude, longitude) into Village/Area, Upazila, District, Division, Country.
- * Uses OpenStreetMap Nominatim (zoom=18) + BigDataCloud Client API in parallel for maximum precision & reliability.
+ * Reverse-geocode exact GPS coordinates (latitude, longitude) into House/Road/Landmark, Village/Area, Upazila, District, Division, Country.
+ * Uses OpenStreetMap Nominatim (zoom=18) + BigDataCloud Client API in parallel for maximum pinpoint street/area precision.
  */
 async function reverseGeocodeExactCoords(lat, lon) {
-    const fetchJsonTimeout = async (url, timeoutMs = 5500) => {
+    const fetchJsonTimeout = async (url, timeoutMs = 6000) => {
         const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
         const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
         try {
@@ -555,21 +555,26 @@ async function reverseGeocodeExactCoords(lat, lon) {
     const bdc = bdcRes.status === "fulfilled" ? bdcRes.value : null;
     const addr = (nom && nom.address) ? nom.address : {};
 
-    // Extract fine-grained locality layers (village / hamlet / quarter / neighbourhood / road)
-    const microLocality = addr.hamlet || addr.village || addr.neighbourhood || addr.quarter || addr.suburb || addr.residential || addr.road || (bdc && bdc.locality) || "";
-    const upazilaOrTown = addr.town || addr.municipality || addr.county || "";
-    const district = addr.state_district || addr.city || (bdc && bdc.city) || "";
+    // Extract fine-grained street / building / house / landmark + village / para + upazila + district
+    const placePoint = (nom && nom.name && nom.name !== addr.road && nom.name !== addr.village && nom.name !== addr.suburb && nom.name !== addr.town && nom.name !== addr.city)
+        ? nom.name
+        : (addr.amenity || addr.building || addr.shop || addr.office || "");
+    const roadSegment = [addr.house_number, addr.road].filter(Boolean).join(" ").trim();
+    const microLocality = addr.neighbourhood || addr.quarter || addr.hamlet || addr.village || addr.suburb || addr.residential || (bdc && bdc.locality) || "";
+    const upazilaOrTown = addr.town || addr.municipality || addr.city_district || addr.county || "";
+    const district = addr.state_district || addr.district || addr.city || (bdc && bdc.city) || "";
     const region = addr.state || (bdc && bdc.principalSubdivision) || "";
     const country = addr.country || (bdc && bdc.countryName) || "";
     const countryCode = (addr.country_code || (bdc && bdc.countryCode) || "").toUpperCase();
     const postal = addr.postcode || (bdc && bdc.postcode) || "";
 
-    // Also inspect BigDataCloud administrative levels if Nominatim didn't give Upazila/District
-    let bdcUpazila = "", bdcDistrict = "";
+    // Inspect BigDataCloud administrative levels for additional Upazila/District accuracy
+    let bdcUpazila = "", bdcDistrict = "", bdcMicro = "";
     if (bdc && bdc.localityInfo && Array.isArray(bdc.localityInfo.administrative)) {
         bdc.localityInfo.administrative.forEach(item => {
             if (!item || !item.name) return;
-            if (item.adminLevel === 6 && !bdcUpazila) bdcUpazila = item.name;
+            if (item.adminLevel >= 8 && !bdcMicro) bdcMicro = item.name;
+            if ((item.adminLevel === 6 || item.adminLevel === 7) && !bdcUpazila) bdcUpazila = item.name;
             if (item.adminLevel === 5 && !bdcDistrict) bdcDistrict = item.name;
         });
     }
@@ -579,12 +584,18 @@ async function reverseGeocodeExactCoords(lat, lon) {
         if (!val || typeof val !== "string") return;
         const clean = val.trim();
         if (!clean) return;
-        if (!parts.some(p => p.toLowerCase() === clean.toLowerCase() || p.toLowerCase().includes(clean.toLowerCase()))) {
+        const low = clean.toLowerCase();
+        if (!parts.some(p => {
+            const pl = p.toLowerCase();
+            return pl === low || pl.includes(low) || low.includes(pl);
+        })) {
             parts.push(clean);
         }
     };
 
-    pushUnique(microLocality);
+    pushUnique(placePoint);
+    pushUnique(roadSegment);
+    pushUnique(microLocality || bdcMicro);
     pushUnique(upazilaOrTown || bdcUpazila);
     pushUnique(district || bdcDistrict);
 
@@ -592,34 +603,129 @@ async function reverseGeocodeExactCoords(lat, lon) {
         country: country,
         country_code: countryCode,
         region: region,
-        city: parts.join(", "),
+        city: parts.slice(0, 4).join(", "),
+        full_address: (nom && nom.display_name) ? nom.display_name : parts.join(", "),
         postal: postal,
-        latitude: lat,
-        longitude: lon
+        latitude: Number(Number(lat).toFixed(6)),
+        longitude: Number(Number(lon).toFixed(6))
     };
 }
 
 /**
+ * Acquire pinpoint GPS coordinates by watching multiple high-accuracy samples for up to ~4.5s
+ * and returning the sample with the lowest accuracy radius (e.g. <= 25m resolves immediately),
+ * falling back cleanly to standard browser location if high-accuracy times out indoors.
+ */
+function acquirePinpointBrowserPosition() {
+    return new Promise((resolve, reject) => {
+        if (typeof navigator === "undefined" || !navigator.geolocation) {
+            return reject({ code: 0, message: "Geolocation is not supported by this browser." });
+        }
+
+        let bestPos = null;
+        let settled = false;
+        let watchId = null;
+        let settleTimer = null;
+        let hardTimer = null;
+
+        const finish = (pos, err) => {
+            if (settled) return;
+            settled = true;
+            if (settleTimer) clearTimeout(settleTimer);
+            if (hardTimer) clearTimeout(hardTimer);
+            if (watchId !== null) {
+                try { navigator.geolocation.clearWatch(watchId); } catch (e) { }
+                watchId = null;
+            }
+            if (pos) resolve(pos);
+            else reject(err || { code: 2, message: "Unable to retrieve exact location." });
+        };
+
+        const considerPosition = (pos) => {
+            if (!pos || !pos.coords) return;
+            const acc = typeof pos.coords.accuracy === "number" ? pos.coords.accuracy : 99999;
+            if (!bestPos || acc < (typeof bestPos.coords.accuracy === "number" ? bestPos.coords.accuracy : 99999)) {
+                bestPos = pos;
+            }
+            // Pinpoint GPS lock achieved -> resolve immediately
+            if (acc <= 25) {
+                finish(bestPos);
+                return;
+            }
+            // Wait briefly for GPS chip to refine past initial coarse cell/Wi-Fi reading
+            if (!settleTimer) {
+                const waitMs = acc > 250 ? 4500 : 2500;
+                settleTimer = setTimeout(() => {
+                    if (bestPos) finish(bestPos);
+                }, waitMs);
+            }
+        };
+
+        try {
+            watchId = navigator.geolocation.watchPosition(
+                considerPosition,
+                (err) => {
+                    if (bestPos) {
+                        finish(bestPos);
+                        return;
+                    }
+                    if (err && err.code === 1) {
+                        finish(null, err);
+                        return;
+                    }
+                    // Fallback to standard accuracy if high-accuracy failed indoors/timeout
+                    if (watchId !== null) {
+                        try { navigator.geolocation.clearWatch(watchId); } catch (e) { }
+                        watchId = null;
+                    }
+                    navigator.geolocation.getCurrentPosition(
+                        (fbPos) => finish(fbPos),
+                        (fbErr) => finish(null, fbErr || err),
+                        { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 }
+                    );
+                },
+                { enableHighAccuracy: true, timeout: 14000, maximumAge: 0 }
+            );
+        } catch (e) {
+            navigator.geolocation.getCurrentPosition(
+                (fbPos) => finish(fbPos),
+                (fbErr) => finish(null, fbErr),
+                { enableHighAccuracy: true, timeout: 14000, maximumAge: 0 }
+            );
+        }
+
+        // Hard safety timeout: use bestPos collected so far, or fallback to standard accuracy
+        hardTimer = setTimeout(() => {
+            if (bestPos) {
+                finish(bestPos);
+            } else {
+                if (watchId !== null) {
+                    try { navigator.geolocation.clearWatch(watchId); } catch (e) { }
+                    watchId = null;
+                }
+                navigator.geolocation.getCurrentPosition(
+                    (fbPos) => finish(fbPos),
+                    (fbErr) => finish(null, fbErr || { code: 3, message: "Location request timed out." }),
+                    { enableHighAccuracy: false, timeout: 6000, maximumAge: 60000 }
+                );
+            }
+        }, 7000);
+    });
+}
+
+/**
  * Request exact browser GPS location using navigator.geolocation (triggers native browser permission popup).
- * Merges exact GPS village/upazila/district + coordinates with existing IP/ISP metadata.
+ * Merges pinpoint GPS street/village/upazila/district + coordinates with existing IP/ISP metadata.
  */
 async function requestExactBrowserGpsLocation(existingIpGeo) {
     if (typeof navigator === "undefined" || !navigator.geolocation) {
         return { ok: false, code: 0, message: "Geolocation is not supported by this browser." };
     }
 
-    const getPos = () => new Promise((resolve, reject) => {
-        navigator.geolocation.getCurrentPosition(resolve, reject, {
-            enableHighAccuracy: true,
-            timeout: 15000,
-            maximumAge: 0
-        });
-    });
-
     try {
-        const position = await getPos();
-        const lat = position.coords.latitude;
-        const lon = position.coords.longitude;
+        const position = await acquirePinpointBrowserPosition();
+        const lat = Number(Number(position.coords.latitude).toFixed(6));
+        const lon = Number(Number(position.coords.longitude).toFixed(6));
         const accuracy = position.coords.accuracy ? Math.round(position.coords.accuracy) : null;
 
         let ipGeo = existingIpGeo || null;
@@ -639,11 +745,13 @@ async function requestExactBrowserGpsLocation(existingIpGeo) {
             country_code: (rev && rev.country_code) || (ipGeo && ipGeo.country_code) || "",
             region: (rev && rev.region) || (ipGeo && ipGeo.region) || "",
             city: (rev && rev.city) || (ipGeo && ipGeo.city) || "",
+            full_address: (rev && rev.full_address) || (rev && rev.city) || "",
             postal: (rev && rev.postal) || (ipGeo && ipGeo.postal) || "",
             latitude: lat,
             longitude: lon,
             accuracy: accuracy,
-            source: "gps"
+            source: "gps",
+            updated_at: new Date().toISOString()
         };
 
         try {
@@ -669,14 +777,45 @@ async function requestExactBrowserGpsLocation(existingIpGeo) {
 
 /**
  * Silently update geo-location columns in Supabase users_db.
- * Attempts full extended columns first, then cleanly falls back to (country, city, country_code) packing all IP/Region/Coords metadata.
+ * Protects existing precise GPS coordinates from being overwritten by coarse IP-only lookups on page reload.
  */
 async function syncUserGeoToSupabase(email, geo) {
     if (!email || !geo || (!geo.country && !geo.city)) return false;
     const cleanEmail = email.toLowerCase().trim();
     const nowIso = new Date().toISOString();
+    const isGps = geo.source === "gps";
 
-    const extendedUpdates = {
+    // If this sync is coarse IP-only geo, check if users_db already holds high-precision GPS coords so we don't clobber them!
+    let skipCoordsOverwrite = false;
+    if (!isGps) {
+        try {
+            const checkRes = await fetch(`${SUPABASE_URL}/rest/v1/users_db?email=eq.${encodeURIComponent(cleanEmail)}&select=latitude,longitude,city`, {
+                headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` }
+            });
+            if (checkRes.ok) {
+                const rows = await checkRes.json();
+                if (Array.isArray(rows) && rows[0]) {
+                    const row = rows[0];
+                    const hasExistingCoords = row.latitude != null && row.longitude != null;
+                    const latStr = String(row.latitude || "");
+                    const lonStr = String(row.longitude || "");
+                    const hasHighPrecision = (latStr.split(".")[1] || "").length >= 4 || (lonStr.split(".")[1] || "").length >= 4;
+                    if (hasExistingCoords && (hasHighPrecision || (row.city && row.city.includes("SRC: GPS")))) {
+                        skipCoordsOverwrite = true;
+                    }
+                }
+            }
+        } catch (e) { }
+    }
+
+    const latFixed = (geo.latitude != null) ? Number(Number(geo.latitude).toFixed(6)) : null;
+    const lonFixed = (geo.longitude != null) ? Number(Number(geo.longitude).toFixed(6)) : null;
+
+    const extendedUpdates = skipCoordsOverwrite ? {
+        ip_address: geo.ip || null,
+        isp: geo.isp || null,
+        last_login: nowIso
+    } : {
         country: geo.country || null,
         city: geo.city || null,
         country_code: geo.country_code || null,
@@ -684,12 +823,14 @@ async function syncUserGeoToSupabase(email, geo) {
         ip_address: geo.ip || null,
         postal: geo.postal || null,
         isp: geo.isp || null,
-        latitude: geo.latitude || null,
-        longitude: geo.longitude || null,
+        latitude: latFixed,
+        longitude: lonFixed,
         last_login: nowIso
     };
 
-    const basicUpdates = {
+    const basicUpdates = skipCoordsOverwrite ? {
+        last_login: nowIso
+    } : {
         country: geo.country || null,
         city: formatCompactCityMeta(geo) || geo.city || null,
         country_code: geo.country_code || null,
@@ -768,56 +909,208 @@ async function syncUserAccessSnapshotToSupabase(email, accessSnapshot) {
 var _hasGuestVisitorsTable = true;
 /**
  * Sync unregistered guest visitor location & granted popup permissions (Supabase optional 'guest_visitors' + localStorage cache).
+ * Preserves exact GPS coordinates if a reload momentarily fires coarse IP geo first on the same connection.
  */
 async function syncGuestVisitorToSupabase(guestPayload) {
     if (!guestPayload || !guestPayload.guest_id) return false;
+    const nowIso = new Date().toISOString();
+    const payloadToSave = {
+        ...guestPayload,
+        latitude: (guestPayload.latitude != null) ? Number(Number(guestPayload.latitude).toFixed(6)) : null,
+        longitude: (guestPayload.longitude != null) ? Number(Number(guestPayload.longitude).toFixed(6)) : null,
+        last_active: guestPayload.last_active || nowIso
+    };
 
     // 1. Always save locally so Admin Panel works even without extra SQL table
+    let mergedLocal = payloadToSave;
     try {
         let list = JSON.parse(localStorage.getItem("cv_guest_visitors_cache") || "[]");
         if (!Array.isArray(list)) list = [];
-        const idx = list.findIndex(g => g.guest_id === guestPayload.guest_id);
-        if (idx > -1) list[idx] = { ...list[idx], ...guestPayload };
-        else list.unshift(guestPayload);
+        const idx = list.findIndex(g => g.guest_id === payloadToSave.guest_id);
+        if (idx > -1) {
+            const prev = list[idx];
+            const prevIsGps = prev && (prev.geo_source === "gps" || prev.accuracy != null);
+            const newIsGps = payloadToSave.geo_source === "gps" || payloadToSave.accuracy != null;
+            if (prevIsGps && !newIsGps && (!payloadToSave.ip_address || !prev.ip_address || prev.ip_address === payloadToSave.ip_address)) {
+                mergedLocal = {
+                    ...prev,
+                    access_permissions: payloadToSave.access_permissions || prev.access_permissions || null,
+                    device_label: payloadToSave.device_label || prev.device_label || "",
+                    last_active: payloadToSave.last_active
+                };
+            } else {
+                mergedLocal = { ...prev, ...payloadToSave };
+            }
+            list[idx] = mergedLocal;
+        } else {
+            list.unshift(mergedLocal);
+        }
         localStorage.setItem("cv_guest_visitors_cache", JSON.stringify(list.slice(0, 100)));
-    } catch (e) {}
+    } catch (e) { }
 
     if (!_hasGuestVisitorsTable) return false;
+    const upsertRest = async (payloadObj) => {
+        try {
+            const res = await fetch(`${SUPABASE_URL}/rest/v1/guest_visitors?on_conflict=guest_id`, {
+                method: "POST",
+                headers: {
+                    apikey: SUPABASE_ANON_KEY,
+                    Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+                    "Content-Type": "application/json",
+                    Prefer: "resolution=merge-duplicates,return=minimal"
+                },
+                body: JSON.stringify(payloadObj)
+            });
+            if (res.ok) return { ok: true };
+            const bodyTxt = await res.text().catch(() => "");
+            return { ok: false, status: res.status, body: bodyTxt };
+        } catch (e) {
+            return { ok: false, status: 0, body: e.message || "" };
+        }
+    };
+
     try {
         if (supabase) {
             const { error } = await supabase
                 .from("guest_visitors")
-                .upsert(guestPayload, { onConflict: "guest_id" });
+                .upsert(mergedLocal, { onConflict: "guest_id" });
             if (!error) return true;
-            if (error && (error.code === "PGRST205" || error.code === "42P01" || (error.message && /relation|table|schema cache/i.test(error.message)))) {
+            if (error.code === "PGRST204" || (error.message && /column/i.test(error.message))) {
+                const { full_address, accuracy, postal, ...corePayload } = mergedLocal;
+                const retry = await supabase.from("guest_visitors").upsert(corePayload, { onConflict: "guest_id" });
+                if (!retry.error) return true;
+            }
+            if (error.code === "PGRST205" || error.code === "42P01" || (error.message && /relation|table|schema cache/i.test(error.message))) {
                 _hasGuestVisitorsTable = false;
                 return false;
             }
+            if (error.code === "42501") {
+                console.warn("Supabase guest_visitors RLS policy needed for INSERT/UPDATE:", error.message);
+                return false;
+            }
         }
+        const restRes = await upsertRest(mergedLocal);
+        if (restRes.ok) return true;
+        if (restRes.status === 404 || (restRes.body && /PGRST205|42P01/i.test(restRes.body))) {
+            _hasGuestVisitorsTable = false;
+        }
+    } catch (e) { }
+    return false;
+}
+
+/**
+ * Update a guest visitor's last_active timestamp in local cache and Supabase (supports keepalive on page close).
+ */
+async function touchGuestLastActiveInSupabase(guestId, opts) {
+    if (!guestId) return false;
+    const nowIso = new Date().toISOString();
+    const keepalive = Boolean(opts && opts.keepalive);
+
+    try {
+        let list = JSON.parse(localStorage.getItem("cv_guest_visitors_cache") || "[]");
+        if (Array.isArray(list)) {
+            const idx = list.findIndex(g => g && g.guest_id === guestId);
+            if (idx > -1) {
+                list[idx] = { ...list[idx], last_active: nowIso };
+                localStorage.setItem("cv_guest_visitors_cache", JSON.stringify(list));
+            }
+        }
+    } catch (e) {}
+
+    if (!_hasGuestVisitorsTable) return false;
+    try {
+        const res = await fetch(`${SUPABASE_URL}/rest/v1/guest_visitors?guest_id=eq.${encodeURIComponent(guestId)}`, {
+            method: "PATCH",
+            keepalive: keepalive,
+            headers: {
+                apikey: SUPABASE_ANON_KEY,
+                Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+                "Content-Type": "application/json",
+                Prefer: "return=minimal"
+            },
+            body: JSON.stringify({ last_active: nowIso })
+        });
+        return res.ok;
     } catch (e) {}
     return false;
 }
 
-async function fetchGuestVisitorsFromSupabase() {
-    if (_hasGuestVisitorsTable && supabase) {
-        try {
-            const { data, error } = await supabase
-                .from("guest_visitors")
-                .select("*")
-                .order("last_active", { ascending: false })
-                .limit(100);
-            if (!error && Array.isArray(data)) return data;
-            if (error && (error.code === "PGRST205" || error.code === "42P01" || (error.message && /relation|table|schema cache/i.test(error.message)))) {
-                _hasGuestVisitorsTable = false;
-            }
-        } catch (e) {}
-    }
+/**
+ * Permanently delete a guest visitor record from local cache & optional Supabase 'guest_visitors' table.
+ */
+async function deleteGuestVisitorFromSupabase(guestId) {
+    if (!guestId) return false;
     try {
-        const list = JSON.parse(localStorage.getItem("cv_guest_visitors_cache") || "[]");
-        return Array.isArray(list) ? list : [];
-    } catch (e) {
-        return [];
+        let list = JSON.parse(localStorage.getItem("cv_guest_visitors_cache") || "[]");
+        if (Array.isArray(list)) {
+            list = list.filter(g => g && g.guest_id !== guestId);
+            localStorage.setItem("cv_guest_visitors_cache", JSON.stringify(list));
+        }
+    } catch (e) { }
+
+    if (!_hasGuestVisitorsTable) return true;
+    try {
+        if (supabase) {
+            const { error } = await supabase
+                .from("guest_visitors")
+                .delete()
+                .eq("guest_id", guestId);
+            if (!error) return true;
+            if (error.code === "PGRST205" || error.code === "42P01" || (error.message && /relation|table|schema cache/i.test(error.message))) {
+                _hasGuestVisitorsTable = false;
+                return true;
+            }
+        }
+        const res = await fetch(`${SUPABASE_URL}/rest/v1/guest_visitors?guest_id=eq.${encodeURIComponent(guestId)}`, {
+            method: "DELETE",
+            headers: {
+                apikey: SUPABASE_ANON_KEY,
+                Authorization: `Bearer ${SUPABASE_ANON_KEY}`
+            }
+        });
+        return res.ok;
+    } catch (e) { }
+    return true;
+}
+
+async function fetchGuestVisitorsFromSupabase() {
+    let localList = [];
+    try {
+        const raw = JSON.parse(localStorage.getItem("cv_guest_visitors_cache") || "[]");
+        if (Array.isArray(raw)) localList = raw;
+    } catch (e) { }
+
+    const mergeWithLocal = (remoteList) => {
+        const merged = new Map();
+        localList.forEach(g => { if (g && g.guest_id) merged.set(g.guest_id, g); });
+        remoteList.forEach(g => { if (g && g.guest_id) merged.set(g.guest_id, { ...(merged.get(g.guest_id) || {}), ...g }); });
+        return Array.from(merged.values());
+    };
+
+    if (_hasGuestVisitorsTable) {
+        try {
+            if (supabase) {
+                const { data, error } = await supabase
+                    .from("guest_visitors")
+                    .select("*")
+                    .order("last_active", { ascending: false })
+                    .limit(100);
+                if (!error && Array.isArray(data)) return mergeWithLocal(data);
+                if (error && (error.code === "PGRST205" || error.code === "42P01" || (error.message && /relation|table|schema cache/i.test(error.message)))) {
+                    _hasGuestVisitorsTable = false;
+                    return localList;
+                }
+            }
+            const res = await fetch(`${SUPABASE_URL}/rest/v1/guest_visitors?select=*&order=last_active.desc&limit=100`, {
+                headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` }
+            });
+            if (res.ok) {
+                const data = await res.json();
+                if (Array.isArray(data)) return mergeWithLocal(data);
+            }
+        } catch (e) { }
     }
+    return localList;
 }
 
 /**
@@ -1289,6 +1582,8 @@ if (typeof window !== "undefined") {
     window.requestExactBrowserGpsLocation = requestExactBrowserGpsLocation;
     window.syncUserAccessSnapshotToSupabase = syncUserAccessSnapshotToSupabase;
     window.syncGuestVisitorToSupabase = syncGuestVisitorToSupabase;
+    window.touchGuestLastActiveInSupabase = touchGuestLastActiveInSupabase;
     window.fetchGuestVisitorsFromSupabase = fetchGuestVisitorsFromSupabase;
+    window.deleteGuestVisitorFromSupabase = deleteGuestVisitorFromSupabase;
 }
 

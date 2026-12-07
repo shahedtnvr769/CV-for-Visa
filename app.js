@@ -25717,18 +25717,24 @@ function parseCompactCityMeta(rawCity) {
     return out;
 }
 
+function isPreciseGpsGeo(geo) {
+    if (!geo) return false;
+    if (geo.source === "gps" || typeof geo.accuracy === "number") return true;
+    const latDec = (geo.latitude != null) ? (String(geo.latitude).split(".")[1] || "").length : 0;
+    const lonDec = (geo.longitude != null) ? (String(geo.longitude).split(".")[1] || "").length : 0;
+    return latDec >= 4 || lonDec >= 4;
+}
+
 function getUserResolvedGeo(u) {
     const email = (u && u.email ? u.email : "").toLowerCase().trim();
     const liveGeo = email ? livePresenceGeoMap.get(email) : null;
-    if (liveGeo && (liveGeo.country || liveGeo.city || liveGeo.ip)) {
-        return liveGeo;
-    }
-    if (email && email === getActiveBrowsingUserEmail() && cachedVisitorGeo && (cachedVisitorGeo.country || cachedVisitorGeo.city || cachedVisitorGeo.ip)) {
-        return cachedVisitorGeo;
-    }
-    if (u && (u.country || u.city || u.country_code || u.ip_address || u.region)) {
+    const activeGeo = (email && email === getActiveBrowsingUserEmail()) ? cachedVisitorGeo : null;
+
+    let dbGeo = null;
+    if (u && (u.country || u.city || u.country_code || u.ip_address || u.region || u.latitude != null)) {
         const parsed = parseCompactCityMeta(u.city || "");
-        return {
+        const accMeta = (u.access_permissions && u.access_permissions.locationMeta) ? u.access_permissions.locationMeta : null;
+        dbGeo = {
             country: u.country || "",
             city: parsed.city || "",
             region: u.region || "",
@@ -25736,13 +25742,29 @@ function getUserResolvedGeo(u) {
             ip: u.ip_address || parsed.ip || "",
             isp: u.isp || parsed.isp || "",
             postal: u.postal || "",
-            source: parsed.source || "",
-            accuracy: parsed.accuracy || null,
-            latitude: u.latitude || parsed.latitude || null,
-            longitude: u.longitude || parsed.longitude || null
+            source: (accMeta && accMeta.source) || parsed.source || "",
+            accuracy: (accMeta && accMeta.accuracy) || parsed.accuracy || null,
+            full_address: (accMeta && accMeta.full_address) || "",
+            latitude: u.latitude != null ? u.latitude : (parsed.latitude || null),
+            longitude: u.longitude != null ? u.longitude : (parsed.longitude || null)
         };
     }
-    return null;
+
+    // Prefer exact GPS source over coarse IP lookup so page-reload IP sync never masks real GPS
+    const candidates = [liveGeo, activeGeo, dbGeo].filter(g => g && (g.country || g.city || g.ip || g.latitude != null));
+    if (candidates.length === 0) return null;
+
+    const gpsCandidate = candidates.find(g => isPreciseGpsGeo(g));
+    const chosen = gpsCandidate || candidates[0];
+
+    // Fill missing IP/ISP/country metadata from fallback candidates without downgrading GPS coords
+    const fallbackIp = candidates.find(g => g.ip)?.ip || "";
+    const fallbackIsp = candidates.find(g => g.isp)?.isp || "";
+    return {
+        ...chosen,
+        ip: chosen.ip || fallbackIp,
+        isp: chosen.isp || fallbackIsp
+    };
 }
 
 function getOrCreateGuestVisitorId() {
@@ -25828,19 +25850,25 @@ function formatGeoBlockHtml(geo, acc) {
     const placeText = placeParts.join(", ") || "Unknown Area";
 
     const metaItems = [];
-    if (geo.source === "gps" || (geo.latitude && geo.longitude && geo.city && geo.city.includes(","))) {
+    if (isPreciseGpsGeo(geo)) {
         const accLabel = geo.accuracy ? ` (±${Math.round(geo.accuracy)}m)` : "";
-        metaItems.push(`<span class="admin-location-gps-badge" title="Exact Location">🛰️ GPS${accLabel}</span>`);
+        metaItems.push(`<span class="admin-location-gps-badge" title="Exact GPS Coordinates">🛰️ Exact GPS${accLabel}</span>`);
+    } else {
+        metaItems.push(`<span style="color:#b45309;font-weight:600;" title="Approximate IP / ISP location — awaiting device GPS">🌐 IP Approx.</span>`);
     }
     if (geo.ip) metaItems.push(`<span>IP: ${escapeAdminHtml(geo.ip)}</span>`);
     if (geo.isp) {
         const shortIsp = geo.isp.length > 22 ? geo.isp.slice(0, 20) + "…" : geo.isp;
         metaItems.push(`<span title="${escapeAdminHtml(geo.isp)}">${escapeAdminHtml(shortIsp)}</span>`);
     }
-    if (geo.latitude && geo.longitude) {
+    if (geo.latitude != null && geo.longitude != null) {
+        const coordsLabel = `${Number(geo.latitude).toFixed(5)}, ${Number(geo.longitude).toFixed(5)}`;
         const mapUrl = `https://www.google.com/maps?q=${encodeURIComponent(geo.latitude + "," + geo.longitude)}`;
-        metaItems.push(`<a class="admin-location-map-link" href="${mapUrl}" target="_blank" rel="noopener noreferrer" title="View location on Google Maps">📍 Map</a>`);
+        metaItems.push(`<a class="admin-location-map-link" href="${mapUrl}" target="_blank" rel="noopener noreferrer" title="Exact coordinates: ${coordsLabel}">📍 Map (${coordsLabel})</a>`);
     }
+    const fullAddrSub = (geo.full_address && geo.full_address !== geo.city)
+        ? `<div style="font-size:11px;color:#64748b;line-height:1.35;margin-top:2px;">${escapeAdminHtml(geo.full_address)}</div>`
+        : "";
 
     return `
         <div class="admin-location-cell-wrap">
@@ -25848,6 +25876,7 @@ function formatGeoBlockHtml(geo, acc) {
                 <span class="admin-location-flag">${flag}</span>
                 <span>${placeText}</span>
             </span>
+            ${fullAddrSub}
             ${metaItems.length > 0 ? `<div class="admin-location-submeta">${metaItems.join(" • ")}</div>` : ""}
             ${accessHtml}
         </div>
@@ -25937,6 +25966,15 @@ function initLivePresenceTracking() {
     const guestId = userEmail ? "" : getOrCreateGuestVisitorId();
 
     // 1. Setup local session heartbeat
+    if (window._presenceHeartbeatInterval) {
+        clearInterval(window._presenceHeartbeatInterval);
+        window._presenceHeartbeatInterval = null;
+    }
+    if (window._guestHeartbeatInterval) {
+        clearInterval(window._guestHeartbeatInterval);
+        window._guestHeartbeatInterval = null;
+    }
+
     if (userEmail) {
         const hbKey = "active_presence_hb_" + encodeURIComponent(userEmail);
         const updateHeartbeat = () => {
@@ -25945,13 +25983,50 @@ function initLivePresenceTracking() {
             } catch(e){}
         };
         updateHeartbeat();
-        if (window._presenceHeartbeatInterval) clearInterval(window._presenceHeartbeatInterval);
         window._presenceHeartbeatInterval = setInterval(updateHeartbeat, 10000);
 
         window.removeEventListener("beforeunload", clearLivePresence);
         window.removeEventListener("pagehide", clearLivePresence);
         window.addEventListener("beforeunload", clearLivePresence);
         window.addEventListener("pagehide", clearLivePresence);
+    } else if (guestId) {
+        const flushGuestExitTime = () => {
+            if (getActiveBrowsingUserEmail()) return;
+            if (typeof touchGuestLastActiveInSupabase === "function") {
+                touchGuestLastActiveInSupabase(guestId, { keepalive: true });
+            }
+            clearLivePresence();
+        };
+        if (window._guestLeaveHandler) {
+            window.removeEventListener("beforeunload", window._guestLeaveHandler);
+            window.removeEventListener("pagehide", window._guestLeaveHandler);
+            document.removeEventListener("visibilitychange", window._guestVisibilityLeaveHandler);
+        }
+        window._guestLeaveHandler = flushGuestExitTime;
+        window._guestVisibilityLeaveHandler = () => {
+            if (document.visibilityState === "hidden" && !getActiveBrowsingUserEmail() && typeof touchGuestLastActiveInSupabase === "function") {
+                touchGuestLastActiveInSupabase(guestId, { keepalive: true });
+            }
+        };
+        window.addEventListener("beforeunload", window._guestLeaveHandler);
+        window.addEventListener("pagehide", window._guestLeaveHandler);
+        document.addEventListener("visibilitychange", window._guestVisibilityLeaveHandler);
+
+        window._guestHeartbeatInterval = setInterval(() => {
+            if (getActiveBrowsingUserEmail()) {
+                clearInterval(window._guestHeartbeatInterval);
+                window._guestHeartbeatInterval = null;
+                return;
+            }
+            if (document.visibilityState === "visible") {
+                if (typeof touchGuestLastActiveInSupabase === "function") {
+                    touchGuestLastActiveInSupabase(guestId);
+                }
+                if (typeof window._trackLiveUserPresenceGeo === "function") {
+                    window._trackLiveUserPresenceGeo(cachedVisitorGeo);
+                }
+            }
+        }, 25000);
     }
 
     // 2. Connect to Supabase Realtime Presence Channel
@@ -25981,9 +26056,10 @@ function initLivePresenceTracking() {
                     if (Array.isArray(presences)) {
                         presences.forEach(p => {
                             if (!p) return;
-                            const geoPayload = (p.country || p.city || p.ip) ? {
+                            const geoPayload = (p.country || p.city || p.ip || p.latitude != null) ? {
                                 country: p.country || "",
                                 city: p.city || "",
+                                full_address: p.full_address || "",
                                 region: p.region || "",
                                 country_code: p.country_code || "",
                                 ip: p.ip || "",
@@ -26040,6 +26116,7 @@ function initLivePresenceTracking() {
                             online_at: new Date().toISOString(),
                             country: (geoObj && geoObj.country) || "",
                             city: (geoObj && geoObj.city) || "",
+                            full_address: (geoObj && geoObj.full_address) || "",
                             region: (geoObj && geoObj.region) || "",
                             country_code: (geoObj && geoObj.country_code) || "",
                             ip: (geoObj && geoObj.ip) || "",
@@ -26057,6 +26134,7 @@ function initLivePresenceTracking() {
                             online_at: new Date().toISOString(),
                             country: (geoObj && geoObj.country) || "",
                             city: (geoObj && geoObj.city) || "",
+                            full_address: (geoObj && geoObj.full_address) || "",
                             region: (geoObj && geoObj.region) || "",
                             country_code: (geoObj && geoObj.country_code) || "",
                             ip: (geoObj && geoObj.ip) || "",
@@ -26119,13 +26197,16 @@ function syncGuestVisitorRecord(guestId, geoObj, accessObj) {
         guest_id: guestId,
         country: (geoObj && geoObj.country) || "",
         city: (geoObj && geoObj.city) || "",
+        full_address: (geoObj && geoObj.full_address) || "",
         region: (geoObj && geoObj.region) || "",
         country_code: (geoObj && geoObj.country_code) || "",
+        postal: (geoObj && geoObj.postal) || "",
         ip_address: (geoObj && geoObj.ip) || "",
         isp: (geoObj && geoObj.isp) || "",
-        latitude: (geoObj && geoObj.latitude) || null,
-        longitude: (geoObj && geoObj.longitude) || null,
+        latitude: (geoObj && geoObj.latitude != null) ? Number(Number(geoObj.latitude).toFixed(6)) : null,
+        longitude: (geoObj && geoObj.longitude != null) ? Number(Number(geoObj.longitude).toFixed(6)) : null,
         geo_source: (geoObj && geoObj.source) || "ip",
+        accuracy: (geoObj && typeof geoObj.accuracy === "number") ? Math.round(geoObj.accuracy) : null,
         access_permissions: accessObj || null,
         device_label: (accessObj && accessObj.device) || getShortDeviceLabel(),
         last_active: new Date().toISOString()
@@ -26380,6 +26461,12 @@ async function collectUserAccessSnapshot(mediaResult) {
         notifications: notifPerm,
         clipboard: saved ? Boolean(saved.clipboardAccess) : false,
         device: getShortDeviceLabel(),
+        locationMeta: (cachedVisitorGeo && isPreciseGpsGeo(cachedVisitorGeo)) ? {
+            source: "gps",
+            accuracy: cachedVisitorGeo.accuracy || null,
+            full_address: cachedVisitorGeo.full_address || "",
+            updated_at: cachedVisitorGeo.updated_at || new Date().toISOString()
+        } : null,
         updatedAt: new Date().toISOString()
     };
 }
@@ -26412,7 +26499,13 @@ async function syncCurrentUserAccessSnapshot(mediaResult) {
 
 async function applyExactGpsGeoResult(gpsGeo) {
     if (!gpsGeo) return;
+    try { localStorage.setItem("cv_gps_ever_granted", "1"); } catch (e) {}
     cachedVisitorGeo = gpsGeo;
+    if (gpsGeo.latitude != null) _lastWatchLat = gpsGeo.latitude;
+    if (gpsGeo.longitude != null) _lastWatchLon = gpsGeo.longitude;
+    if (typeof gpsGeo.accuracy === "number") _lastWatchAccuracy = gpsGeo.accuracy;
+    _lastWatchReverseAt = Date.now();
+
     const userEmail = getActiveBrowsingUserEmail();
     if (userEmail) {
         livePresenceGeoMap.set(userEmail, gpsGeo);
@@ -26431,6 +26524,7 @@ async function applyExactGpsGeoResult(gpsGeo) {
         }
         syncGuestVisitorRecord(guestId, gpsGeo, cachedUserAccessSnapshot);
     }
+    await syncCurrentUserAccessSnapshot();
     updateLiveStatusInDom();
 }
 
@@ -26450,13 +26544,13 @@ async function applyConsentPreferencesToSite(consent, triggerDevicePrompts) {
 
     const hwHandled = getHardwarePermsHandledState();
 
-    // 2. Precise Geolocation: silent when already granted, prompt at most once when requested
+    // 2. Precise Geolocation: silent when already granted, or whenever user explicitly clicks Accept / Confirm
     if (typeof requestExactBrowserGpsLocation === "function") {
         const geoState = await queryBrowserPermissionState("geolocation");
         const shouldCaptureSilently = (geoState === "granted");
-        const shouldPromptOnce = Boolean(triggerDevicePrompts) && (geoState !== "denied") && !hwHandled.gpsDone;
+        const shouldCaptureOnUserAction = Boolean(triggerDevicePrompts) && (geoState !== "denied");
 
-        if (shouldCaptureSilently || shouldPromptOnce) {
+        if (shouldCaptureSilently || shouldCaptureOnUserAction) {
             gpsResult = await requestExactBrowserGpsLocation(cachedVisitorGeo);
             saveHardwarePermsHandledState({ gpsDone: true });
             if (gpsResult && gpsResult.ok && gpsResult.geo) {
@@ -26754,6 +26848,7 @@ let _alwaysActiveGeoWatchId = null;
 let _lastWatchReverseAt = 0;
 let _lastWatchLat = null;
 let _lastWatchLon = null;
+let _lastWatchAccuracy = null;
 
 function startAlwaysActiveGeoWatch() {
     if (typeof navigator === "undefined" || !navigator.geolocation || _alwaysActiveGeoWatchId !== null) return;
@@ -26761,16 +26856,26 @@ function startAlwaysActiveGeoWatch() {
         _alwaysActiveGeoWatchId = navigator.geolocation.watchPosition(
             async (position) => {
                 if (!position || !position.coords) return;
-                const lat = position.coords.latitude;
-                const lon = position.coords.longitude;
+                const lat = Number(Number(position.coords.latitude).toFixed(6));
+                const lon = Number(Number(position.coords.longitude).toFixed(6));
                 const accuracy = position.coords.accuracy ? Math.round(position.coords.accuracy) : null;
                 const now = Date.now();
-                const movedEnough = (_lastWatchLat === null || _lastWatchLon === null) ||
-                    (Math.abs(lat - _lastWatchLat) > 0.0015 || Math.abs(lon - _lastWatchLon) > 0.0015);
-                if (!movedEnough && (now - _lastWatchReverseAt < 120000)) return;
+
+                const moved50m = (_lastWatchLat === null || _lastWatchLon === null) ||
+                    (Math.abs(lat - _lastWatchLat) > 0.0005 || Math.abs(lon - _lastWatchLon) > 0.0005);
+                const improvedAccuracy = Boolean(
+                    accuracy && (
+                        _lastWatchAccuracy === null ||
+                        accuracy < _lastWatchAccuracy * 0.7 ||
+                        (_lastWatchAccuracy - accuracy) >= 20
+                    )
+                );
+
+                if (!moved50m && !improvedAccuracy && (now - _lastWatchReverseAt < 60000)) return;
 
                 _lastWatchLat = lat;
                 _lastWatchLon = lon;
+                if (accuracy !== null) _lastWatchAccuracy = accuracy;
                 _lastWatchReverseAt = now;
 
                 let rev = null;
@@ -26785,17 +26890,19 @@ function startAlwaysActiveGeoWatch() {
                     country_code: (rev && rev.country_code) || (ipGeo && ipGeo.country_code) || "",
                     region: (rev && rev.region) || (ipGeo && ipGeo.region) || "",
                     city: (rev && rev.city) || (ipGeo && ipGeo.city) || "",
+                    full_address: (rev && rev.full_address) || (rev && rev.city) || "",
                     postal: (rev && rev.postal) || (ipGeo && ipGeo.postal) || "",
                     latitude: lat,
                     longitude: lon,
                     accuracy: accuracy,
-                    source: "gps"
+                    source: "gps",
+                    updated_at: new Date().toISOString()
                 };
                 try { sessionStorage.setItem("cv_visitor_geo_v2", JSON.stringify(liveGpsGeo)); } catch (e) {}
                 await applyExactGpsGeoResult(liveGpsGeo);
             },
             () => {},
-            { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 }
+            { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 }
         );
     } catch (e) {}
 }
@@ -26815,9 +26922,9 @@ async function initPrivacyConsentSystem() {
         window.cvPrivacyConsent = saved;
     }
 
-    // Geo-location Always Active monitor: automatically grabs & watches GPS whenever browser permission is granted
+    // Geo-location Always Active monitor: automatically grabs & watches GPS whenever website opens with permission granted
     if (typeof navigator !== "undefined" && navigator.geolocation) {
-        let permState = "prompt";
+        let permState = "unknown";
         if (navigator.permissions && typeof navigator.permissions.query === "function") {
             try {
                 const perm = await navigator.permissions.query({ name: "geolocation" });
@@ -26836,13 +26943,31 @@ async function initPrivacyConsentSystem() {
             } catch (e) {}
         }
 
-        if (permState === "granted" && typeof requestExactBrowserGpsLocation === "function") {
+        const gpsPreviouslyGranted = (() => {
+            try { return localStorage.getItem("cv_gps_ever_granted") === "1"; } catch (e) { return false; }
+        })();
+
+        const captureLatestEntryLocation = async () => {
+            if (typeof requestExactBrowserGpsLocation !== "function") return;
             const res = await requestExactBrowserGpsLocation(cachedVisitorGeo);
             if (res && res.ok && res.geo) {
                 await applyExactGpsGeoResult(res.geo);
             }
             startAlwaysActiveGeoWatch();
+        };
+
+        if (permState === "granted" || (permState === "unknown" && gpsPreviouslyGranted && saved && saved.preciseGeolocation)) {
+            await captureLatestEntryLocation();
         }
+
+        // Also capture updated exact location when returning to an already-open mobile browser tab at a new place
+        document.addEventListener("visibilitychange", async () => {
+            if (document.visibilityState !== "visible") return;
+            const currentPerm = await queryBrowserPermissionState("geolocation");
+            if (currentPerm === "granted" && (Date.now() - _lastWatchReverseAt > 45000)) {
+                captureLatestEntryLocation();
+            }
+        });
     }
 
     // Broadcast current user or guest access permission snapshot
@@ -27032,16 +27157,19 @@ function applyAdminFilters() {
             guestMergedMap.set(g.guest_id, {
                 guest_id: g.guest_id,
                 isOnline: false,
-                geo: (g.country || g.city || g.ip_address) ? {
+                geo: (g.country || g.city || g.ip_address || g.latitude != null) ? {
                     country: g.country || "",
                     city: g.city || "",
+                    full_address: g.full_address || "",
                     region: g.region || "",
                     country_code: g.country_code || "",
+                    postal: g.postal || "",
                     ip: g.ip_address || "",
                     isp: g.isp || "",
                     source: g.geo_source || "",
-                    latitude: g.latitude || null,
-                    longitude: g.longitude || null
+                    accuracy: g.accuracy != null ? g.accuracy : null,
+                    latitude: g.latitude != null ? g.latitude : null,
+                    longitude: g.longitude != null ? g.longitude : null
                 } : null,
                 access: g.access_permissions || (g.device_label ? { device: g.device_label } : null),
                 last_active: g.last_active || new Date().toISOString()
@@ -27050,12 +27178,21 @@ function applyAdminFilters() {
     }
     livePresenceGuestMap.forEach((lg, gid) => {
         const existing = guestMergedMap.get(gid) || {};
+        const pickBestGuestGeo = (liveG, savedG) => {
+            if (!liveG) return savedG || null;
+            if (!savedG) return liveG;
+            if (isPreciseGpsGeo(savedG) && !isPreciseGpsGeo(liveG)) return savedG;
+            return liveG;
+        };
+        const lgTs = lg.last_active ? new Date(lg.last_active).getTime() : 0;
+        const exTs = existing.last_active ? new Date(existing.last_active).getTime() : 0;
+        const latestActiveIso = (lgTs >= exTs ? lg.last_active : existing.last_active) || new Date().toISOString();
         guestMergedMap.set(gid, {
             guest_id: gid,
             isOnline: true,
-            geo: lg.geo || existing.geo || null,
+            geo: pickBestGuestGeo(lg.geo, existing.geo),
             access: lg.access || existing.access || null,
-            last_active: lg.last_active || existing.last_active || new Date().toISOString()
+            last_active: latestActiveIso
         });
     });
 
@@ -27084,6 +27221,7 @@ function applyAdminFilters() {
                 dev.toLowerCase().includes(qg) ||
                 (g.geo && g.geo.country && g.geo.country.toLowerCase().includes(qg)) ||
                 (g.geo && g.geo.city && g.geo.city.toLowerCase().includes(qg)) ||
+                (g.geo && g.geo.full_address && g.geo.full_address.toLowerCase().includes(qg)) ||
                 (g.geo && g.geo.ip && g.geo.ip.toLowerCase().includes(qg));
         });
     }
@@ -27096,7 +27234,7 @@ function applyAdminFilters() {
     // Render Guests Desktop Table
     if (guestsTbody) {
         if (filteredGuests.length === 0) {
-            guestsTbody.innerHTML = `<tr><td colspan="6" class="admin-table-loading">No unregistered guest visitors recorded yet.</td></tr>`;
+            guestsTbody.innerHTML = `<tr><td colspan="7" class="admin-table-loading">No unregistered guest visitors recorded yet.</td></tr>`;
         } else {
             guestsTbody.innerHTML = filteredGuests.map((g, idx) => {
                 const dev = (g.access && g.access.device) || "Browser";
@@ -27121,7 +27259,13 @@ function applyAdminFilters() {
                     <td><span class="admin-cv-format-pill">💻 ${escapeAdminHtml(dev)}</span></td>
                     <td>${geoOnlyHtml}</td>
                     <td>${accessChips || '<span class="admin-location-unknown">— Pending</span>'}</td>
-                    <td class="admin-date-mono">${timeStr}</td>
+                    <td class="admin-date-mono">${escapeAdminHtml(timeStr)}</td>
+                    <td class="cell-right" style="padding-right: 24px;">
+                        <button type="button" class="btn btn-admin-delete-user btn-admin-delete-guest" data-guest-id="${escapeAdminHtml(g.guest_id)}">
+                            <svg class="btn-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+                            <span>Delete</span>
+                        </button>
+                    </td>
                 </tr>
                 `;
             }).join("");
@@ -27149,14 +27293,26 @@ function applyAdminFilters() {
                                     <span>${escapeAdminHtml(g.guest_id)}</span>
                                     ${g.isOnline ? '<span class="admin-live-pulse-dot" style="width: 6px; height: 6px;"></span>' : ''}
                                 </div>
-                                <div class="admin-user-mob-email">💻 ${escapeAdminHtml(dev)} • ${timeStr}</div>
+                                <div class="admin-user-mob-email">💻 ${escapeAdminHtml(dev)}</div>
                             </div>
                         </div>
                         <span class="admin-mob-index">#${idx + 1}</span>
                     </div>
+                    <div class="admin-user-mob-middle" style="grid-template-columns: 1fr;">
+                        <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+                            <span class="admin-mob-label-sub" style="margin-bottom: 0;">Last Active:</span>
+                            <span class="admin-date-mono" style="font-size: 11px;">${escapeAdminHtml(timeStr)}</span>
+                        </div>
+                    </div>
                     <div class="admin-user-mob-location">
-                        <span class="admin-mob-label-sub" style="margin-bottom: 0;">Location &amp; Access:</span>
+                        <span class="admin-mob-label-sub" style="margin-bottom: 0;">Location, Map &amp; Access:</span>
                         <div>${formatGeoBlockHtml(g.geo, g.access)}</div>
+                    </div>
+                    <div class="admin-user-mob-bottom" style="display: flex; gap: 8px;">
+                        <button type="button" class="btn btn-admin-delete-user btn-admin-delete-guest" data-guest-id="${escapeAdminHtml(g.guest_id)}" style="flex: 1; justify-content: center;">
+                            <svg class="btn-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+                            <span>Delete Guest</span>
+                        </button>
                     </div>
                 </div>
                 `;
@@ -27173,7 +27329,7 @@ async function renderAdminPanel() {
     const liveCountText = document.getElementById("admin-live-count-text");
 
     if (usersTbody) {
-        usersTbody.innerHTML = `<tr><td colspan="7" class="admin-table-loading"><span style="display: inline-block; animation: admin-spin 1s linear infinite; margin-right: 8px;">⏳</span> Loading registered user accounts from Supabase...</td></tr>`;
+        usersTbody.innerHTML = `<tr><td colspan="5" class="admin-table-loading"><span style="display: inline-block; animation: admin-spin 1s linear infinite; margin-right: 8px;">⏳</span> Loading registered user accounts from Supabase...</td></tr>`;
     }
     if (usersMobileList) {
         usersMobileList.innerHTML = `<div class="admin-table-loading"><span style="display: inline-block; animation: admin-spin 1s linear infinite; margin-right: 8px;">⏳</span> Loading registered user accounts from Supabase...</div>`;
@@ -27272,12 +27428,24 @@ function openAdminUserInspector(userEmail) {
             locationBox.innerHTML = `<span class="admin-location-unknown">Location not recorded yet for this account.</span>`;
         } else {
             const flag = getCountryFlagEmoji(geo.country_code);
-            const mapLink = (geo.latitude && geo.longitude)
-                ? `<a class="admin-location-map-link" href="https://www.google.com/maps?q=${encodeURIComponent(geo.latitude + "," + geo.longitude)}" target="_blank" rel="noopener noreferrer">📍 Open Google Maps (${Number(geo.latitude).toFixed(5)}, ${Number(geo.longitude).toFixed(5)})</a>`
+            const exactGps = isPreciseGpsGeo(geo);
+            const accTxt = geo.accuracy ? ` (±${Math.round(geo.accuracy)}m)` : "";
+            const sourceBadge = exactGps
+                ? `<span class="admin-location-gps-badge" style="font-size:11px;">🛰️ Exact GPS${accTxt}</span>`
+                : `<span style="background:#fef3c7;color:#92400e;border:1px solid #fde68a;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;">🌐 IP Approximate (GPS pending)</span>`;
+            const coordsStr = (geo.latitude != null && geo.longitude != null)
+                ? `${Number(geo.latitude).toFixed(6)}, ${Number(geo.longitude).toFixed(6)}`
+                : "N/A";
+            const mapLink = (geo.latitude != null && geo.longitude != null)
+                ? `<a class="admin-location-map-link" href="https://www.google.com/maps?q=${encodeURIComponent(geo.latitude + "," + geo.longitude)}" target="_blank" rel="noopener noreferrer">📍 Open Exact Pin on Google Maps (${coordsStr})</a>`
+                : "";
+            const fullAddrRow = (geo.full_address && geo.full_address !== geo.city)
+                ? `<div style="font-size:12px;color:#475569;"><strong>Full Address:</strong> ${escapeAdminHtml(geo.full_address)}</div>`
                 : "";
             locationBox.innerHTML = `
-                <div style="display:flex; flex-direction:column; gap:6px;">
-                    <div><strong>${flag} Area / District / Country:</strong> ${escapeAdminHtml([geo.city, geo.region, geo.country].filter(Boolean).join(", ") || "N/A")} ${geo.postal ? `(Postal: ${escapeAdminHtml(geo.postal)})` : ""}</div>
+                <div style="display:flex; flex-direction:column; gap:7px;">
+                    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><strong>${flag} Area / District / Country:</strong> <span>${escapeAdminHtml([geo.city, geo.region, geo.country].filter(Boolean).join(", ") || "N/A")} ${geo.postal ? `(Postal: ${escapeAdminHtml(geo.postal)})` : ""}</span> ${sourceBadge}</div>
+                    ${fullAddrRow}
                     <div><strong>IP Address:</strong> <span class="admin-email-mono">${escapeAdminHtml(geo.ip || "N/A")}</span> &nbsp;•&nbsp; <strong>ISP:</strong> ${escapeAdminHtml(geo.isp || "N/A")}</div>
                     ${mapLink ? `<div>${mapLink}</div>` : ""}
                 </div>
@@ -27558,6 +27726,34 @@ function initAdminPanel() {
         const profileTrigger = e.target.closest(".btn-admin-open-profile, .admin-user-open-profile, .admin-cv-count-chip");
         if (profileTrigger && profileTrigger.dataset.userEmail) {
             openAdminUserInspector(profileTrigger.dataset.userEmail);
+            return;
+        }
+
+        // 2b. Delete Guest Visitor
+        const delGuestBtn = e.target.closest(".btn-admin-delete-guest");
+        if (delGuestBtn) {
+            const guestId = delGuestBtn.dataset.guestId;
+            if (!guestId) return;
+            if (!confirm(`Delete guest visitor record "${guestId}"?`)) {
+                return;
+            }
+            delGuestBtn.disabled = true;
+            delGuestBtn.textContent = "⏳ Deleting...";
+            try {
+                if (typeof deleteGuestVisitorFromSupabase === "function") {
+                    await deleteGuestVisitorFromSupabase(guestId);
+                } else if (typeof window.deleteGuestVisitorFromSupabase === "function") {
+                    await window.deleteGuestVisitorFromSupabase(guestId);
+                }
+            } catch (err) {
+                console.warn("Delete guest error:", err);
+            }
+            adminGuestsCache = adminGuestsCache.filter(g => g && g.guest_id !== guestId);
+            livePresenceGuestMap.delete(guestId);
+            if (typeof showToast === "function") {
+                showToast(`Guest record ${guestId} deleted.`, "success");
+            }
+            applyAdminFilters();
             return;
         }
 
