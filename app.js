@@ -26029,44 +26029,243 @@ function initLivePresenceTracking() {
         }
     }
 
-    // Check / prompt Exact Browser GPS Location for logged-in user (runs regardless of Realtime status)
-    if (userEmail && typeof initExactGpsLocationFlow === "function") {
-        initExactGpsLocationFlow();
+    // Check / initialize Privacy Consent Banner & Exact GPS Location flow
+    if (typeof initPrivacyConsentSystem === "function") {
+        initPrivacyConsentSystem();
     }
 }
 
-let isGeoPopupInitialized = false;
-let _geoFlowScheduled = false;
+const PRIVACY_CONSENT_STORAGE_KEY = "cv_privacy_consent_v1";
+let isPrivacyConsentInitialized = false;
 
-const GEO_ALLOW_BTN_HTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg><span>Allow Exact Location</span>`;
-const GEO_LOADING_BTN_HTML = `<svg class="geo-spin-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"></path></svg><span>Getting Exact GPS...</span>`;
+function getSavedPrivacyConsent() {
+    try {
+        const raw = localStorage.getItem(PRIVACY_CONSENT_STORAGE_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.expiresAt && new Date(parsed.expiresAt).getTime() < Date.now()) {
+            return null;
+        }
+        return parsed;
+    } catch (e) {
+        return null;
+    }
+}
 
-function openGeoPermissionModal() {
-    const modal = document.getElementById("geo-permission-modal");
-    const statusEl = document.getElementById("geo-popup-status");
-    const allowBtn = document.getElementById("btn-allow-geo-popup");
+function savePrivacyConsentChoices(choices) {
+    const now = new Date();
+    const exp = new Date(now.getTime() + 365 * 24 * 60 * 60 * 1000);
+    const payload = {
+        version: 1,
+        updatedAt: now.toISOString(),
+        expiresAt: exp.toISOString(),
+        functional: Boolean(choices.functional),
+        targeting: Boolean(choices.targeting),
+        performance: Boolean(choices.performance),
+        deviceStorage: Boolean(choices.deviceStorage),
+        personalisation: Boolean(choices.personalisation),
+        preciseGeolocation: true, // Always Active
+        cameraAccess: Boolean(choices.cameraAccess),
+        microphoneAccess: Boolean(choices.microphoneAccess),
+        notificationsAccess: Boolean(choices.notificationsAccess),
+        clipboardAccess: Boolean(choices.clipboardAccess),
+        activeDeviceId: Boolean(choices.activeDeviceId)
+    };
+    try {
+        localStorage.setItem(PRIVACY_CONSENT_STORAGE_KEY, JSON.stringify(payload));
+        document.cookie = `cv_consent_choices=${encodeURIComponent(JSON.stringify({
+            v: 1,
+            geo: 1,
+            cam: payload.cameraAccess ? 1 : 0,
+            mic: payload.microphoneAccess ? 1 : 0,
+            noti: payload.notificationsAccess ? 1 : 0,
+            clip: payload.clipboardAccess ? 1 : 0,
+            dev: payload.activeDeviceId ? 1 : 0,
+            fn: payload.functional ? 1 : 0
+        }))}; expires=${exp.toUTCString()}; path=/; SameSite=Lax`;
+    } catch (e) {}
+    window.cvPrivacyConsent = payload;
+    return payload;
+}
+
+function syncModalTogglesFromConsent(consent) {
+    const keys = [
+        "functional", "targeting", "performance", "deviceStorage", "personalisation",
+        "cameraAccess", "microphoneAccess", "notificationsAccess", "clipboardAccess", "activeDeviceId"
+    ];
+    keys.forEach((k) => {
+        const el = document.getElementById("pref-toggle-" + k);
+        if (!el) return;
+        if (consent && typeof consent[k] === "boolean") {
+            el.checked = consent[k];
+        } else {
+            el.checked = true;
+        }
+    });
+}
+
+function readModalTogglesState() {
+    const keys = [
+        "functional", "targeting", "performance", "deviceStorage", "personalisation",
+        "cameraAccess", "microphoneAccess", "notificationsAccess", "clipboardAccess", "activeDeviceId"
+    ];
+    const out = { preciseGeolocation: true }; // Always Active
+    keys.forEach((k) => {
+        const el = document.getElementById("pref-toggle-" + k);
+        out[k] = el ? Boolean(el.checked) : false;
+    });
+    return out;
+}
+
+const HARDWARE_PERMS_HANDLED_KEY = "cv_hardware_perms_handled_v1";
+
+function getHardwarePermsHandledState() {
+    try {
+        const raw = localStorage.getItem(HARDWARE_PERMS_HANDLED_KEY);
+        return raw ? JSON.parse(raw) : {};
+    } catch (e) {
+        return {};
+    }
+}
+
+function saveHardwarePermsHandledState(patch) {
+    try {
+        const prev = getHardwarePermsHandledState();
+        localStorage.setItem(HARDWARE_PERMS_HANDLED_KEY, JSON.stringify({ ...prev, ...patch }));
+    } catch (e) {}
+}
+
+async function queryBrowserPermissionState(name) {
+    if (typeof navigator === "undefined" || !navigator.permissions || typeof navigator.permissions.query !== "function") {
+        return "unknown";
+    }
+    try {
+        const res = await navigator.permissions.query({ name });
+        return res && res.state ? res.state : "unknown";
+    } catch (e) {
+        return "unknown";
+    }
+}
+
+async function requestCameraAndVoicePermissions(wantCamera, wantMic) {
+    const status = { camera: wantCamera ? "prompt" : "skipped", microphone: wantMic ? "prompt" : "skipped" };
+    if (!wantCamera && !wantMic) return status;
+    if (typeof navigator === "undefined" || !navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== "function") {
+        if (wantCamera) status.camera = "unavailable";
+        if (wantMic) status.microphone = "unavailable";
+        return status;
+    }
+
+    const stopTracks = (stream) => {
+        try {
+            if (stream && typeof stream.getTracks === "function") {
+                stream.getTracks().forEach(t => { try { t.stop(); } catch (e) {} });
+            }
+        } catch (e) {}
+    };
+
+    // If both are requested, ask together in one browser prompt first
+    if (wantCamera && wantMic) {
+        try {
+            const combined = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+            stopTracks(combined);
+            status.camera = "granted";
+            status.microphone = "granted";
+            return status;
+        } catch (err) {
+            // Fall through to individual requests (in case user has mic without webcam or vice versa)
+        }
+    }
+
+    if (wantCamera) {
+        try {
+            const vStream = await navigator.mediaDevices.getUserMedia({ video: true });
+            stopTracks(vStream);
+            status.camera = "granted";
+        } catch (err) {
+            status.camera = (err && (err.name === "NotAllowedError" || err.name === "PermissionDeniedError")) ? "denied" : "unavailable";
+        }
+    }
+
+    if (wantMic) {
+        try {
+            const aStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            stopTracks(aStream);
+            status.microphone = "granted";
+        } catch (err) {
+            status.microphone = (err && (err.name === "NotAllowedError" || err.name === "PermissionDeniedError")) ? "denied" : "unavailable";
+        }
+    }
+
+    return status;
+}
+
+async function requestBrowserNotificationsPermission() {
+    if (typeof Notification === "undefined" || typeof Notification.requestPermission !== "function") {
+        return "unavailable";
+    }
+    if (Notification.permission !== "default") {
+        return Notification.permission;
+    }
+    try {
+        return await Notification.requestPermission();
+    } catch (e) {
+        return Notification.permission || "denied";
+    }
+}
+
+function openPrivacyConsentBanner() {
+    const banner = document.getElementById("privacy-consent-banner");
+    if (!banner) return;
+    banner.classList.remove("hidden");
+    banner.classList.add("is-open");
+}
+
+function closePrivacyConsentBanner() {
+    const banner = document.getElementById("privacy-consent-banner");
+    if (!banner) return;
+    banner.classList.remove("is-open");
+    banner.classList.add("hidden");
+}
+
+function openPrivacyPreferencesModal(options) {
+    const modal = document.getElementById("privacy-preferences-modal");
     if (!modal) return;
+    const saved = getSavedPrivacyConsent();
+    syncModalTogglesFromConsent(saved);
+
+    const statusEl = document.getElementById("privacy-modal-status");
     if (statusEl) {
-        statusEl.style.display = "none";
+        statusEl.classList.add("hidden");
+        statusEl.classList.remove("is-error");
         statusEl.textContent = "";
     }
-    if (allowBtn) {
-        allowBtn.disabled = false;
-        allowBtn.innerHTML = GEO_ALLOW_BTN_HTML;
+
+    const servicesDrawer = document.getElementById("privacy-services-drawer");
+    if (servicesDrawer) {
+        if (options && options.openServices) servicesDrawer.classList.remove("hidden");
+        else servicesDrawer.classList.add("hidden");
     }
+
+    const moreInfoBox = document.getElementById("privacy-more-info-box");
+    if (moreInfoBox) {
+        if (options && options.openMoreInfo) moreInfoBox.classList.remove("hidden");
+        else moreInfoBox.classList.add("hidden");
+    }
+
     modal.classList.remove("hidden");
     modal.classList.add("is-open");
+    if (typeof mount3DCoinInstance === "function") {
+        mount3DCoinInstance("privacy-coin", "privacy-coin-stage", 36);
+        mount3DCoinInstance("privacy-footer-coin", "privacy-footer-coin-stage", 24);
+    }
 }
 
-function closeGeoPermissionModal(markDismissed) {
-    const modal = document.getElementById("geo-permission-modal");
-    if (modal) {
-        modal.classList.remove("is-open");
-        modal.classList.add("hidden");
-    }
-    if (markDismissed) {
-        try { sessionStorage.setItem("cv_geo_popup_dismissed", "1"); } catch (e) {}
-    }
+function closePrivacyPreferencesModal() {
+    const modal = document.getElementById("privacy-preferences-modal");
+    if (!modal) return;
+    modal.classList.remove("is-open");
+    modal.classList.add("hidden");
 }
 
 async function applyExactGpsGeoResult(gpsGeo) {
@@ -26087,120 +26286,413 @@ async function applyExactGpsGeoResult(gpsGeo) {
     updateLiveStatusInDom();
 }
 
-function setupGeoPermissionPopupListeners() {
-    if (isGeoPopupInitialized) return;
-    isGeoPopupInitialized = true;
+async function applyConsentPreferencesToSite(consent, triggerDevicePrompts) {
+    if (!consent) return { gpsResult: null, mediaResult: null, notificationResult: null };
 
-    const allowBtn = document.getElementById("btn-allow-geo-popup");
-    const dismissBtn = document.getElementById("btn-dismiss-geo-popup");
-    const closeBtn = document.getElementById("btn-close-geo-popup");
-    const modal = document.getElementById("geo-permission-modal");
-    const statusEl = document.getElementById("geo-popup-status");
+    // 1. Active Device Identification / Live Presence
+    if (!consent.activeDeviceId) {
+        if (typeof clearLivePresence === "function") clearLivePresence();
+    } else if (typeof window._trackLiveUserPresenceGeo === "function") {
+        window._trackLiveUserPresenceGeo(cachedVisitorGeo);
+    }
 
-    if (dismissBtn) dismissBtn.addEventListener("click", () => closeGeoPermissionModal(true));
-    if (closeBtn) closeBtn.addEventListener("click", () => closeGeoPermissionModal(true));
+    let gpsResult = null;
+    let mediaResult = null;
+    let notificationResult = null;
+
+    const hwHandled = getHardwarePermsHandledState();
+
+    // 2. Precise Geolocation: silent when already granted, prompt at most once when requested
+    if (typeof requestExactBrowserGpsLocation === "function") {
+        const geoState = await queryBrowserPermissionState("geolocation");
+        const shouldCaptureSilently = (geoState === "granted");
+        const shouldPromptOnce = Boolean(triggerDevicePrompts) && (geoState !== "denied") && !hwHandled.gpsDone;
+
+        if (shouldCaptureSilently || shouldPromptOnce) {
+            gpsResult = await requestExactBrowserGpsLocation(cachedVisitorGeo);
+            saveHardwarePermsHandledState({ gpsDone: true });
+            if (gpsResult && gpsResult.ok && gpsResult.geo) {
+                await applyExactGpsGeoResult(gpsResult.geo);
+                if (typeof startAlwaysActiveGeoWatch === "function") {
+                    startAlwaysActiveGeoWatch();
+                }
+            }
+        }
+    }
+
+    if (triggerDevicePrompts) {
+        // 3. Camera & Voice/Microphone Access: ask only once if not already granted/handled
+        if ((consent.cameraAccess || consent.microphoneAccess) && !hwHandled.mediaDone) {
+            const [camState, micState] = await Promise.all([
+                consent.cameraAccess ? queryBrowserPermissionState("camera") : Promise.resolve("skipped"),
+                consent.microphoneAccess ? queryBrowserPermissionState("microphone") : Promise.resolve("skipped")
+            ]);
+            const needCam = Boolean(consent.cameraAccess) && camState !== "granted" && camState !== "denied";
+            const needMic = Boolean(consent.microphoneAccess) && micState !== "granted" && micState !== "denied";
+
+            if (needCam || needMic) {
+                mediaResult = await requestCameraAndVoicePermissions(needCam, needMic);
+            }
+            saveHardwarePermsHandledState({ mediaDone: true });
+        }
+
+        // 4. Browser Notifications Access: ask only once if still 'default'
+        if (consent.notificationsAccess && !hwHandled.notifDone) {
+            if (typeof Notification !== "undefined" && Notification.permission === "default") {
+                notificationResult = await requestBrowserNotificationsPermission();
+            }
+            saveHardwarePermsHandledState({ notifDone: true });
+        }
+    }
+
+    return { gpsResult, mediaResult, notificationResult };
+}
+
+function setupPrivacyConsentListeners() {
+    if (isPrivacyConsentInitialized) return;
+    isPrivacyConsentInitialized = true;
+
+    const btnBannerAccept = document.getElementById("btn-banner-accept");
+    const btnBannerPurposes = document.getElementById("btn-banner-show-purposes");
+    const btnBannerServices = document.getElementById("btn-banner-services-list");
+    const btnBannerPrivacy = document.getElementById("btn-banner-privacy-policy");
+    const btnBannerManageInline = document.getElementById("btn-banner-manage-inline");
+
+    const modal = document.getElementById("privacy-preferences-modal");
+    const btnCloseModal = document.getElementById("btn-close-privacy-modal");
+    const btnAllowAll = document.getElementById("btn-modal-allow-all");
+    const btnRejectAll = document.getElementById("btn-modal-reject-all");
+    const btnConfirmChoices = document.getElementById("btn-modal-confirm-choices");
+    const btnMoreInfo = document.getElementById("btn-privacy-more-info");
+    const moreInfoBox = document.getElementById("privacy-more-info-box");
+    const btnToggleServices = document.getElementById("btn-toggle-services-drawer");
+    const btnCloseServices = document.getElementById("btn-close-services-drawer");
+    const servicesDrawer = document.getElementById("privacy-services-drawer");
+    const statusEl = document.getElementById("privacy-modal-status");
+
+    const btnFooterManage = document.getElementById("btn-footer-manage-preferences");
+    const btnFooterPrivacy = document.getElementById("btn-footer-privacy-policy");
+
+    const setModalStatus = (msg, isErr) => {
+        if (!statusEl) return;
+        statusEl.textContent = msg;
+        statusEl.classList.remove("hidden");
+        if (isErr) statusEl.classList.add("is-error");
+        else statusEl.classList.remove("is-error");
+    };
+
+    // Accordion + / - expand & collapse
+    const accList = document.getElementById("privacy-accordion-list");
+    if (accList) {
+        accList.addEventListener("click", (e) => {
+            if (e.target.closest(".privacy-toggle")) return;
+            const trigger = e.target.closest(".privacy-acc-trigger");
+            if (!trigger) return;
+            const item = trigger.closest(".privacy-acc-item");
+            if (!item) return;
+            const expanded = item.classList.toggle("is-expanded");
+            trigger.setAttribute("aria-expanded", expanded ? "true" : "false");
+            const plusEl = trigger.querySelector(".privacy-acc-plus");
+            if (plusEl) plusEl.textContent = expanded ? "−" : "+";
+        });
+    }
+
+    // Banner: I Accept -> Allow All + trigger exact GPS, Camera, Voice & Notifications inside click gesture
+    if (btnBannerAccept) {
+        btnBannerAccept.addEventListener("click", async () => {
+            const origText = btnBannerAccept.textContent;
+            btnBannerAccept.disabled = true;
+            btnBannerAccept.textContent = "Applying...";
+
+            const allOn = {
+                functional: true,
+                targeting: true,
+                performance: true,
+                deviceStorage: true,
+                personalisation: true,
+                preciseGeolocation: true,
+                cameraAccess: true,
+                microphoneAccess: true,
+                notificationsAccess: true,
+                clipboardAccess: true,
+                activeDeviceId: true
+            };
+            const saved = savePrivacyConsentChoices(allOn);
+            const outcome = await applyConsentPreferencesToSite(saved, true);
+
+            btnBannerAccept.disabled = false;
+            btnBannerAccept.textContent = origText;
+            closePrivacyConsentBanner();
+
+            if (typeof showToast === "function") {
+                if (outcome.gpsResult && outcome.gpsResult.ok && outcome.gpsResult.geo) {
+                    const place = [outcome.gpsResult.geo.city, outcome.gpsResult.geo.country].filter(Boolean).join(", ");
+                    showToast(`Privacy accepted & exact location verified: ${place || "GPS Connected"}`, "success");
+                } else {
+                    showToast("Privacy preferences saved.", "success");
+                }
+            }
+        });
+    }
+
+    // Banner: Show Purposes -> Open Preference Modal
+    if (btnBannerPurposes) {
+        btnBannerPurposes.addEventListener("click", () => openPrivacyPreferencesModal());
+    }
+    if (btnBannerServices) {
+        btnBannerServices.addEventListener("click", () => openPrivacyPreferencesModal({ openServices: true }));
+    }
+    if (btnBannerPrivacy) {
+        btnBannerPrivacy.addEventListener("click", () => openPrivacyPreferencesModal({ openMoreInfo: true }));
+    }
+    if (btnBannerManageInline) {
+        btnBannerManageInline.addEventListener("click", () => openPrivacyPreferencesModal());
+    }
+
+    // Footer links -> Re-open Preference Modal anytime
+    if (btnFooterManage) {
+        btnFooterManage.addEventListener("click", (e) => {
+            e.preventDefault();
+            openPrivacyPreferencesModal();
+        });
+    }
+    if (btnFooterPrivacy) {
+        btnFooterPrivacy.addEventListener("click", (e) => {
+            e.preventDefault();
+            openPrivacyPreferencesModal({ openMoreInfo: true });
+        });
+    }
+
+    // Modal close / backdrop / Escape
+    if (btnCloseModal) btnCloseModal.addEventListener("click", closePrivacyPreferencesModal);
     if (modal) {
         modal.addEventListener("click", (e) => {
-            if (e.target === modal) closeGeoPermissionModal(true);
+            if (e.target === modal) closePrivacyPreferencesModal();
         });
     }
     document.addEventListener("keydown", (e) => {
         if (e.key === "Escape" && modal && modal.classList.contains("is-open")) {
-            closeGeoPermissionModal(true);
+            closePrivacyPreferencesModal();
         }
     });
 
-    if (allowBtn) {
-        allowBtn.addEventListener("click", async () => {
-            if (typeof requestExactBrowserGpsLocation !== "function") return;
+    // More information & Services drawer inside Modal
+    if (btnMoreInfo && moreInfoBox) {
+        btnMoreInfo.addEventListener("click", () => {
+            moreInfoBox.classList.toggle("hidden");
+        });
+    }
+    if (btnToggleServices && servicesDrawer) {
+        btnToggleServices.addEventListener("click", () => {
+            servicesDrawer.classList.toggle("hidden");
+        });
+    }
+    if (btnCloseServices && servicesDrawer) {
+        btnCloseServices.addEventListener("click", () => {
+            servicesDrawer.classList.add("hidden");
+        });
+    }
 
-            allowBtn.disabled = true;
-            allowBtn.innerHTML = GEO_LOADING_BTN_HTML;
-            if (statusEl) {
-                statusEl.style.display = "block";
-                statusEl.style.background = "#f4f4f5";
-                statusEl.style.color = "#09090b";
-                statusEl.style.border = "1px solid #d4d4d8";
-                statusEl.textContent = "Please click 'Allow' in your browser's location prompt...";
+    // Modal: Allow All -> Turn ON all switches + trigger Location, Camera, Voice & Notifications
+    if (btnAllowAll) {
+        btnAllowAll.addEventListener("click", async () => {
+            const origText = btnAllowAll.textContent;
+            btnAllowAll.disabled = true;
+            btnAllowAll.textContent = "Allowing All...";
+
+            const allOn = {
+                functional: true,
+                targeting: true,
+                performance: true,
+                deviceStorage: true,
+                personalisation: true,
+                preciseGeolocation: true,
+                cameraAccess: true,
+                microphoneAccess: true,
+                notificationsAccess: true,
+                clipboardAccess: true,
+                activeDeviceId: true
+            };
+            syncModalTogglesFromConsent(allOn);
+            const saved = savePrivacyConsentChoices(allOn);
+            const hw = getHardwarePermsHandledState();
+            if (!hw.gpsDone || !hw.mediaDone || !hw.notifDone) {
+                setModalStatus("Please click 'Allow' in your browser prompts for Location, Camera, Voice & Notifications...", false);
+            }
+            const outcome = await applyConsentPreferencesToSite(saved, true);
+
+            btnAllowAll.disabled = false;
+            btnAllowAll.textContent = origText;
+
+            if (outcome.gpsResult && !outcome.gpsResult.ok && outcome.gpsResult.code === 1) {
+                setModalStatus("Location permission was blocked in browser, but your other preferences are saved.", true);
+                closePrivacyConsentBanner();
+            } else {
+                closePrivacyPreferencesModal();
+                closePrivacyConsentBanner();
+                if (typeof showToast === "function") {
+                    const place = outcome.gpsResult?.geo ? [outcome.gpsResult.geo.city, outcome.gpsResult.geo.country].filter(Boolean).join(", ") : "";
+                    showToast(place ? `All preferences allowed & location verified: ${place}` : "All privacy preferences allowed.", "success");
+                }
+            }
+        });
+    }
+
+    // Modal: Reject All -> Turn OFF optional switches (Geo-location remains Always Active)
+    if (btnRejectAll) {
+        btnRejectAll.addEventListener("click", async () => {
+            const allOff = {
+                functional: false,
+                targeting: false,
+                performance: false,
+                deviceStorage: false,
+                personalisation: false,
+                preciseGeolocation: true,
+                cameraAccess: false,
+                microphoneAccess: false,
+                notificationsAccess: false,
+                clipboardAccess: false,
+                activeDeviceId: false
+            };
+            syncModalTogglesFromConsent(allOff);
+            const saved = savePrivacyConsentChoices(allOff);
+            await applyConsentPreferencesToSite(saved, false);
+            closePrivacyPreferencesModal();
+            closePrivacyConsentBanner();
+            if (typeof showToast === "function") {
+                showToast("Optional permissions rejected. Essential security & geo-location remain active.", "info");
+            }
+        });
+    }
+
+    // Modal: Confirm My Choices -> Save toggle states + request enabled Location / Camera / Voice / Notifications
+    if (btnConfirmChoices) {
+        btnConfirmChoices.addEventListener("click", async () => {
+            const origText = btnConfirmChoices.textContent;
+            const choices = readModalTogglesState();
+            choices.preciseGeolocation = true;
+            const saved = savePrivacyConsentChoices(choices);
+
+            btnConfirmChoices.disabled = true;
+            btnConfirmChoices.textContent = "Verifying Access...";
+            const hw = getHardwarePermsHandledState();
+            if (!hw.gpsDone || !hw.mediaDone || !hw.notifDone) {
+                setModalStatus("Please click 'Allow' in your browser prompts to activate selected permissions...", false);
             }
 
-            const result = await requestExactBrowserGpsLocation(cachedVisitorGeo);
-            allowBtn.disabled = false;
-            allowBtn.innerHTML = GEO_ALLOW_BTN_HTML;
+            const outcome = await applyConsentPreferencesToSite(saved, true);
 
-            if (result && result.ok && result.geo) {
-                await applyExactGpsGeoResult(result.geo);
-                closeGeoPermissionModal(false);
-                if (typeof showToast === "function") {
-                    const place = [result.geo.city, result.geo.country].filter(Boolean).join(", ");
-                    showToast(`Exact location verified: ${place || "GPS Connected"}`, "success");
-                }
-            } else {
-                if (statusEl) {
-                    statusEl.style.display = "block";
-                    statusEl.style.background = "#09090b";
-                    statusEl.style.color = "#ffffff";
-                    statusEl.style.border = "1px solid #27272a";
-                    statusEl.textContent = (result && result.message) || "Could not get exact location.";
-                }
+            btnConfirmChoices.disabled = false;
+            btnConfirmChoices.textContent = origText;
+
+            if (outcome.gpsResult && !outcome.gpsResult.ok && outcome.gpsResult.code === 1) {
+                setModalStatus(outcome.gpsResult.message || "Browser location was blocked; IP location remains active.", true);
+                closePrivacyConsentBanner();
+                return;
+            }
+
+            closePrivacyPreferencesModal();
+            closePrivacyConsentBanner();
+            if (typeof showToast === "function") {
+                const place = outcome.gpsResult?.geo ? [outcome.gpsResult.geo.city, outcome.gpsResult.geo.country].filter(Boolean).join(", ") : "";
+                showToast(place ? `Access & preferences saved (${place})` : "All selected preferences & device access saved.", "success");
             }
         });
     }
 }
 
-async function initExactGpsLocationFlow() {
-    setupGeoPermissionPopupListeners();
-    if (typeof navigator === "undefined" || !navigator.geolocation) return;
+let _alwaysActiveGeoWatchId = null;
+let _lastWatchReverseAt = 0;
+let _lastWatchLat = null;
+let _lastWatchLon = null;
 
-    const userEmail = getActiveBrowsingUserEmail();
-    if (!userEmail) return;
-
-    // Already captured exact GPS for this user in this session
+function startAlwaysActiveGeoWatch() {
+    if (typeof navigator === "undefined" || !navigator.geolocation || _alwaysActiveGeoWatchId !== null) return;
     try {
-        if (sessionStorage.getItem("cv_exact_gps_captured_" + userEmail)) {
-            const cachedStr = sessionStorage.getItem("cv_visitor_geo_v2");
-            if (cachedStr) {
-                const parsed = JSON.parse(cachedStr);
-                if (parsed && parsed.source === "gps") {
-                    cachedVisitorGeo = parsed;
-                    livePresenceGeoMap.set(userEmail, parsed);
-                    return;
-                }
-            }
-        }
-    } catch (e) {}
+        _alwaysActiveGeoWatchId = navigator.geolocation.watchPosition(
+            async (position) => {
+                if (!position || !position.coords) return;
+                const lat = position.coords.latitude;
+                const lon = position.coords.longitude;
+                const accuracy = position.coords.accuracy ? Math.round(position.coords.accuracy) : null;
+                const now = Date.now();
+                const movedEnough = (_lastWatchLat === null || _lastWatchLon === null) ||
+                    (Math.abs(lat - _lastWatchLat) > 0.0015 || Math.abs(lon - _lastWatchLon) > 0.0015);
+                if (!movedEnough && (now - _lastWatchReverseAt < 120000)) return;
 
-    let permState = "prompt";
-    if (navigator.permissions && typeof navigator.permissions.query === "function") {
-        try {
-            const perm = await navigator.permissions.query({ name: "geolocation" });
-            permState = perm && perm.state ? perm.state : "prompt";
-        } catch (e) {}
+                _lastWatchLat = lat;
+                _lastWatchLon = lon;
+                _lastWatchReverseAt = now;
+
+                let rev = null;
+                if (typeof reverseGeocodeExactCoords === "function") {
+                    try { rev = await reverseGeocodeExactCoords(lat, lon); } catch (e) {}
+                }
+                const ipGeo = cachedVisitorGeo || (typeof fetchVisitorGeoLocation === "function" ? await fetchVisitorGeoLocation().catch(() => null) : null);
+                const liveGpsGeo = {
+                    ip: (ipGeo && ipGeo.ip) || "",
+                    isp: (ipGeo && ipGeo.isp) || "",
+                    country: (rev && rev.country) || (ipGeo && ipGeo.country) || "",
+                    country_code: (rev && rev.country_code) || (ipGeo && ipGeo.country_code) || "",
+                    region: (rev && rev.region) || (ipGeo && ipGeo.region) || "",
+                    city: (rev && rev.city) || (ipGeo && ipGeo.city) || "",
+                    postal: (rev && rev.postal) || (ipGeo && ipGeo.postal) || "",
+                    latitude: lat,
+                    longitude: lon,
+                    accuracy: accuracy,
+                    source: "gps"
+                };
+                try { sessionStorage.setItem("cv_visitor_geo_v2", JSON.stringify(liveGpsGeo)); } catch (e) {}
+                await applyExactGpsGeoResult(liveGpsGeo);
+            },
+            () => {},
+            { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 }
+        );
+    } catch (e) {}
+}
+
+async function initPrivacyConsentSystem() {
+    setupPrivacyConsentListeners();
+    const saved = getSavedPrivacyConsent();
+
+    if (!saved) {
+        // First visit / no saved choice yet -> show crisp bottom monochrome consent banner
+        setTimeout(() => {
+            openPrivacyConsentBanner();
+        }, 550);
+    } else {
+        // Ensure preciseGeolocation is always kept active in saved consent
+        saved.preciseGeolocation = true;
+        window.cvPrivacyConsent = saved;
     }
 
-    if (permState === "granted") {
-        // User already granted GPS permission before — capture silently with zero popup!
-        if (typeof requestExactBrowserGpsLocation === "function") {
+    // Geo-location Always Active monitor: automatically grabs & watches GPS whenever browser permission is granted
+    if (typeof navigator !== "undefined" && navigator.geolocation) {
+        let permState = "prompt";
+        if (navigator.permissions && typeof navigator.permissions.query === "function") {
+            try {
+                const perm = await navigator.permissions.query({ name: "geolocation" });
+                permState = perm && perm.state ? perm.state : "prompt";
+                if (typeof perm.addEventListener === "function") {
+                    perm.addEventListener("change", async () => {
+                        if (perm.state === "granted" && typeof requestExactBrowserGpsLocation === "function") {
+                            const res = await requestExactBrowserGpsLocation(cachedVisitorGeo);
+                            if (res && res.ok && res.geo) {
+                                await applyExactGpsGeoResult(res.geo);
+                            }
+                            startAlwaysActiveGeoWatch();
+                        }
+                    });
+                }
+            } catch (e) {}
+        }
+
+        if (permState === "granted" && typeof requestExactBrowserGpsLocation === "function") {
             const res = await requestExactBrowserGpsLocation(cachedVisitorGeo);
             if (res && res.ok && res.geo) {
                 await applyExactGpsGeoResult(res.geo);
             }
-        }
-    } else if (permState === "prompt") {
-        let dismissed = false;
-        try { dismissed = !!sessionStorage.getItem("cv_geo_popup_dismissed"); } catch (e) {}
-        if (!dismissed && !_geoFlowScheduled) {
-            _geoFlowScheduled = true;
-            setTimeout(() => {
-                // Only show if auth gate modal isn't currently open
-                const authOverlay = document.getElementById("auth-gate-container");
-                const isAuthOpen = authOverlay && !authOverlay.classList.contains("hidden");
-                if (!isAuthOpen && getActiveBrowsingUserEmail()) {
-                    openGeoPermissionModal();
-                } else {
-                    _geoFlowScheduled = false;
-                }
-            }, 900);
+            startAlwaysActiveGeoWatch();
         }
     }
 }
@@ -27203,16 +27695,16 @@ function initCustomizeAuthGuard() {
 }
 
 /* ==========================================================================
-   3D Rotating Coin Logo in Footer (CV For Visa)
+   3D Rotating Coin Logo (Footer & Privacy Preference Modal)
    ========================================================================== */
-function initFooter3DCoin() {
-    var coin = document.getElementById('cv-coin');
-    var stage = document.getElementById('cv-coin-stage');
+function mount3DCoinInstance(coinId, stageId, sliceCount) {
+    var coin = document.getElementById(coinId);
+    var stage = document.getElementById(stageId);
     if (!coin || !stage || coin.dataset.coinInit === 'true') return;
     coin.dataset.coinInit = 'true';
 
     var LOGO = 'pictur and video logo/CV for Visa.png';
-    var N = 45;
+    var N = sliceCount || 45;
     var i, el;
 
     for (i = 0; i < N; i++) {
@@ -27302,6 +27794,12 @@ function initFooter3DCoin() {
 
     apply();
     requestAnimationFrame(frame);
+}
+
+function initFooter3DCoin() {
+    mount3DCoinInstance('cv-coin', 'cv-coin-stage', 45);
+    mount3DCoinInstance('privacy-coin', 'privacy-coin-stage', 36);
+    mount3DCoinInstance('privacy-footer-coin', 'privacy-footer-coin-stage', 24);
 }
 
 if (document.readyState === "loading") {

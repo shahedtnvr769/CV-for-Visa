@@ -11,7 +11,7 @@
     <link
         href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=Dancing+Script:wght@500;700&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Lora:ital,wght@0,400;0,600;1,400&family=Merriweather:ital,wght@0,300;0,400;0,700;1,300&family=Montserrat:wght@400;500;600;700&family=Oswald:wght@400;500;600;700&family=Outfit:wght@300;400;500;600;700;800&family=PT+Serif:ital,wght@0,400;0,700;1,400&family=Cormorant+Garamond:wght@400;600;700&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Poppins:wght@300;400;500;600;700&family=Roboto:wght@300;400;500;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,200..900;1,8..60,200..900&display=swap"
         rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=58.0">
+    <link rel="stylesheet" href="style.css?v=64.0">
     <!-- CRITICAL zero-flicker reload tab handler:
          Immediately detects if user is reloading a non-dashboard tab (via hash or storage)
          and ensures the correct tab is displayed instantly with 0ms flash of dashboard. -->
@@ -37,7 +37,8 @@
         #settings-modal.hidden,
         #add-module-modal.hidden,
         #save-document-modal.hidden,
-        #geo-permission-modal.hidden,
+        #privacy-consent-banner.hidden,
+        #privacy-preferences-modal.hidden,
         #auth-gate-container.hidden,
         .auth-gate-overlay.hidden,
         .mob-filter-overlay:not(.open),
@@ -3171,7 +3172,8 @@
         <div class="footer-right">
             <a href="https://shahed-tnvr769.vercel.app/" target="_blank" rel="noopener noreferrer" class="footer-link"
                 data-i18n="support">Support</a>
-            <a href="#" class="footer-link" data-i18n="privacy_policy">Privacy Policy</a>
+            <a href="#" class="footer-link" data-i18n="privacy_policy" id="btn-footer-privacy-policy">Privacy Policy</a>
+            <a href="#" class="footer-link" id="btn-footer-manage-preferences">Manage Preferences</a>
             <a href="#" class="footer-link" data-i18n="terms_service">Terms of Service</a>
         </div>
     </footer>
@@ -3470,80 +3472,352 @@
         </div>
     </div>
 
-    <!-- Exact GPS Geo-Location Bottom Sheet Modal (4K Monochrome B&W) -->
-    <div id="geo-permission-modal" class="geo-modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="geo-modal-title">
-        <div class="geo-modal-card">
-            <div class="geo-modal-hero">
-                <div class="geo-sheet-handle" aria-hidden="true"></div>
-                <button type="button" id="btn-close-geo-popup" class="geo-modal-close" aria-label="Close">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Bottom Privacy & Geolocation Consent Banner (4K Monochrome Style) -->
+    <div id="privacy-consent-banner" class="privacy-banner-root hidden" role="region" aria-label="Privacy Consent Banner">
+        <div class="privacy-banner-inner">
+            <div class="privacy-banner-col-left">
+                <h4 class="privacy-banner-heading">We Care About Your Privacy</h4>
+                <p class="privacy-banner-copy">
+                    We and our cloud services store and access device information, such as session cookies, local drafts, and unique identifiers. Selecting <strong>I Accept</strong> enables geolocation and storage features to tailor your regional CV &amp; visa templates. If disabled, some region-tailored features may be limited. You can resurface this menu to change your choices or withdraw consent at any time by clicking <button type="button" id="btn-banner-manage-inline" class="privacy-inline-link">Manage Preferences</button> at the bottom of the webpage. For more details, refer to our <button type="button" id="btn-banner-privacy-policy" class="privacy-inline-link">Privacy Policy</button>.
+                </p>
+            </div>
+            <div class="privacy-banner-col-mid">
+                <h5 class="privacy-banner-subheading">We process data to provide:</h5>
+                <p class="privacy-banner-copy">
+                    Use precise geolocation data, camera &amp; voice/microphone access, browser notifications, clipboard, and device storage. Personalised CV formatting, live session verification, analytics, and service improvement.
+                </p>
+                <button type="button" id="btn-banner-services-list" class="privacy-services-link">List of Services (Partners)</button>
+            </div>
+            <div class="privacy-banner-col-actions">
+                <button type="button" id="btn-banner-accept" class="privacy-btn-solid">I Accept</button>
+                <button type="button" id="btn-banner-show-purposes" class="privacy-btn-link">Show Purposes</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Centered OneTrust-Style Privacy & Geolocation Preference Modal (4K Monochrome B&W) -->
+    <div id="privacy-preferences-modal" class="privacy-modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="privacy-modal-brand-title">
+        <div class="privacy-modal-card">
+            <!-- Header -->
+            <div class="privacy-modal-header">
+                <div class="privacy-modal-brand">
+                    <div class="cv-coin-stage privacy-coin-mini" id="privacy-coin-stage" aria-hidden="true">
+                        <div class="cv-coin-scene">
+                            <div class="cv-coin" id="privacy-coin"></div>
+                        </div>
+                    </div>
+                    <span id="privacy-modal-brand-title" class="privacy-brand-name">CV for Visa</span>
+                </div>
+                <button type="button" id="btn-close-privacy-modal" class="privacy-modal-close" aria-label="Close">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                         <line x1="18" y1="6" x2="6" y2="18"></line>
                         <line x1="6" y1="6" x2="18" y2="18"></line>
                     </svg>
                 </button>
-                <div class="geo-modal-radar-wrap" aria-hidden="true">
-                    <span class="geo-radar-ring geo-radar-ring-1"></span>
-                    <span class="geo-radar-ring geo-radar-ring-2"></span>
-                    <div class="geo-modal-pin-badge">
-                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
-                            <circle cx="12" cy="10" r="3"></circle>
-                        </svg>
-                    </div>
-                </div>
-                <span class="geo-modal-kicker">LOCATION VERIFICATION</span>
-                <h3 id="geo-modal-title" class="geo-modal-title">Enable Exact Location</h3>
-                <p class="geo-modal-subtitle">Tailored CV &amp; Visa Formatting for Your Area</p>
             </div>
-            <div class="geo-modal-body">
-                <p class="geo-modal-desc">
-                    Allow exact GPS access to detect your area for country-specific resume compliance and keep your profile verified.
-                </p>
-                <div class="geo-modal-features">
-                    <div class="geo-feature-item">
-                        <span class="geo-feature-icon">
-                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                <circle cx="12" cy="12" r="10"></circle>
-                                <line x1="2" y1="12" x2="22" y2="12"></line>
-                                <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
-                            </svg>
-                        </span>
-                        <span>Region-matched visa &amp; resume standards</span>
+
+            <!-- Scrollable Content -->
+            <div class="privacy-modal-scroll" id="privacy-modal-scroll">
+                <div class="privacy-about-section">
+                    <h3 class="privacy-section-h3">About Your Privacy</h3>
+                    <p class="privacy-about-text">
+                        We process your data to deliver resume templates, verify regional visa standards, and maintain secure sessions. You may exercise your right to consent or object below based on each specific purpose. Your choices are saved locally on your device for a duration of 12 months.
+                    </p>
+                    <button type="button" id="btn-privacy-more-info" class="privacy-more-info-link">More information</button>
+                    <div id="privacy-more-info-box" class="privacy-more-info-box hidden">
+                        <strong>Data &amp; Privacy Details:</strong> Essential storage keeps you logged in and protects your saved CV documents in Supabase. Enabling <em>Precise Geolocation</em> uses browser GPS coordinates solely to identify your city/region for accurate CV &amp; account verification and is never sold to third parties.
                     </div>
-                    <div class="geo-feature-item">
-                        <span class="geo-feature-icon">
-                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
-                            </svg>
-                        </span>
-                        <span>Instant one-tap GPS location sync</span>
-                    </div>
-                    <div class="geo-feature-item">
-                        <span class="geo-feature-icon">
-                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-                                <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-                            </svg>
-                        </span>
-                        <span>Encrypted &amp; private — never shared publicly</span>
+                    <div class="privacy-allow-all-wrap">
+                        <button type="button" id="btn-modal-allow-all" class="privacy-btn-solid privacy-btn-allow-all">Allow All</button>
                     </div>
                 </div>
-                <div id="geo-popup-status" class="geo-popup-status" style="display: none;"></div>
-                <div class="geo-modal-actions">
-                    <button type="button" id="btn-dismiss-geo-popup" class="geo-btn-secondary">Not Now</button>
-                    <button type="button" id="btn-allow-geo-popup" class="geo-btn-primary">
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
-                            <circle cx="12" cy="10" r="3"></circle>
-                        </svg>
-                        <span>Allow Exact Location</span>
-                    </button>
+
+                <div class="privacy-prefs-section">
+                    <div class="privacy-prefs-title-row">
+                        <h4 class="privacy-prefs-heading">Manage Consent Preferences</h4>
+                        <button type="button" id="btn-toggle-services-drawer" class="privacy-services-link-sm">Services (5)</button>
+                    </div>
+
+                    <!-- Expandable Services / Partners List -->
+                    <div id="privacy-services-drawer" class="privacy-services-drawer hidden">
+                        <div class="privacy-services-drawer-head">
+                            <span>Connected Cloud, Device &amp; Sensor Services</span>
+                            <button type="button" id="btn-close-services-drawer" class="privacy-drawer-close">Hide</button>
+                        </div>
+                        <ul class="privacy-services-list">
+                            <li><strong>Supabase Cloud &amp; Auth</strong><span>Authentication, user profile &amp; saved CVs</span></li>
+                            <li><strong>Supabase Realtime Presence</strong><span>Live online status &amp; active session tracking</span></li>
+                            <li><strong>Browser GPS &amp; Reverse Geocoding</strong><span>OpenStreetMap Nominatim &amp; BigDataCloud</span></li>
+                            <li><strong>IP Geo-Location Fallback</strong><span>ipwho.is / ipinfo.io / freeipapi (country &amp; ISP)</span></li>
+                            <li><strong>Camera, Voice &amp; Notifications APIs</strong><span>Profile media capture, audio input, alerts &amp; clipboard</span></li>
+                            <li><strong>Google Identity Services</strong><span>Optional Google Sign-In &amp; translation</span></li>
+                        </ul>
+                    </div>
+
+                    <div id="privacy-modal-status" class="privacy-modal-status hidden"></div>
+
+                    <div class="privacy-accordion-list" id="privacy-accordion-list">
+                        <!-- 1. Functional Cookies -->
+                        <div class="privacy-acc-item" data-pref-key="functional">
+                            <div class="privacy-acc-row">
+                                <button type="button" class="privacy-acc-trigger" aria-expanded="false">
+                                    <span class="privacy-acc-plus">+</span>
+                                    <span class="privacy-acc-title">Functional Storage &amp; UI Preferences</span>
+                                </button>
+                                <label class="privacy-toggle" aria-label="Toggle Functional Storage">
+                                    <input type="checkbox" id="pref-toggle-functional" checked>
+                                    <span class="privacy-toggle-track"></span>
+                                </label>
+                            </div>
+                            <div class="privacy-acc-panel">
+                                Enables enhanced functionality and personalization such as remembered language, customizer fonts, colors, and tab state across reloads.
+                            </div>
+                        </div>
+
+                        <!-- 2. Regional CV Targeting -->
+                        <div class="privacy-acc-item" data-pref-key="targeting">
+                            <div class="privacy-acc-row">
+                                <button type="button" class="privacy-acc-trigger" aria-expanded="false">
+                                    <span class="privacy-acc-plus">+</span>
+                                    <span class="privacy-acc-title">Regional Visa &amp; Format Suggestions</span>
+                                </button>
+                                <label class="privacy-toggle" aria-label="Toggle Regional Visa Suggestions">
+                                    <input type="checkbox" id="pref-toggle-targeting" checked>
+                                    <span class="privacy-toggle-track"></span>
+                                </label>
+                            </div>
+                            <div class="privacy-acc-panel">
+                                Suggests tailored country-specific resume templates (Germany, Japan, UK, Portugal, etc.) matched to your profile preferences.
+                            </div>
+                        </div>
+
+                        <!-- 3. Performance -->
+                        <div class="privacy-acc-item" data-pref-key="performance">
+                            <div class="privacy-acc-row">
+                                <button type="button" class="privacy-acc-trigger" aria-expanded="false">
+                                    <span class="privacy-acc-plus">+</span>
+                                    <span class="privacy-acc-title">Performance &amp; Database Diagnostics</span>
+                                </button>
+                                <label class="privacy-toggle" aria-label="Toggle Performance Diagnostics">
+                                    <input type="checkbox" id="pref-toggle-performance" checked>
+                                    <span class="privacy-toggle-track"></span>
+                                </label>
+                            </div>
+                            <div class="privacy-acc-panel">
+                                Measures page responsiveness and Supabase database latency so we can keep resume generation fast and reliable.
+                            </div>
+                        </div>
+
+                        <!-- 5. Store and/or access information on a device -->
+                        <div class="privacy-acc-item" data-pref-key="deviceStorage">
+                            <div class="privacy-acc-row">
+                                <button type="button" class="privacy-acc-trigger" aria-expanded="false">
+                                    <span class="privacy-acc-plus">+</span>
+                                    <span class="privacy-acc-title">Store and/or access information on a device</span>
+                                    <span class="privacy-acc-sub">Local drafts &amp; live preview cache</span>
+                                </button>
+                                <label class="privacy-toggle" aria-label="Toggle Device Storage">
+                                    <input type="checkbox" id="pref-toggle-deviceStorage" checked>
+                                    <span class="privacy-toggle-track"></span>
+                                </label>
+                            </div>
+                            <div class="privacy-acc-panel">
+                                Saves your live CV edits locally so refreshing the browser keeps your exact customizer progress without losing work.
+                            </div>
+                        </div>
+
+                        <!-- 6. Personalised content & service development -->
+                        <div class="privacy-acc-item" data-pref-key="personalisation">
+                            <div class="privacy-acc-row">
+                                <button type="button" class="privacy-acc-trigger" aria-expanded="false">
+                                    <span class="privacy-acc-plus">+</span>
+                                    <span class="privacy-acc-title">Personalised templates and service development</span>
+                                    <span class="privacy-acc-sub">Resume layout insights &amp; quality improvements</span>
+                                </button>
+                                <label class="privacy-toggle" aria-label="Toggle Personalised Templates">
+                                    <input type="checkbox" id="pref-toggle-personalisation" checked>
+                                    <span class="privacy-toggle-track"></span>
+                                </label>
+                            </div>
+                            <div class="privacy-acc-panel">
+                                Helps refine template presets, typography choices, and export reliability across desktop and mobile browsers.
+                            </div>
+                        </div>
+
+                        <!-- 8. Camera Access -->
+                        <div class="privacy-acc-item" data-pref-key="cameraAccess">
+                            <div class="privacy-acc-row">
+                                <button type="button" class="privacy-acc-trigger" aria-expanded="false">
+                                    <span class="privacy-acc-plus">+</span>
+                                    <span class="privacy-acc-title">Camera access (Photo &amp; Visual Capture)</span>
+                                    <span class="privacy-acc-sub">Profile &amp; CV photo verification via camera</span>
+                                </button>
+                                <label class="privacy-toggle" aria-label="Toggle Camera Access">
+                                    <input type="checkbox" id="pref-toggle-cameraAccess" checked>
+                                    <span class="privacy-toggle-track"></span>
+                                </label>
+                            </div>
+                            <div class="privacy-acc-panel">
+                                Grants browser camera permission (<code>getUserMedia video</code>) for profile photo capture and visual verification tools. The camera indicator turns off immediately after verification.
+                            </div>
+                        </div>
+
+                        <!-- 9. Voice / Microphone Access -->
+                        <div class="privacy-acc-item" data-pref-key="microphoneAccess">
+                            <div class="privacy-acc-row">
+                                <button type="button" class="privacy-acc-trigger" aria-expanded="false">
+                                    <span class="privacy-acc-plus">+</span>
+                                    <span class="privacy-acc-title">Voice &amp; Microphone access (Audio Input)</span>
+                                    <span class="privacy-acc-sub">Voice dictation &amp; audio input features</span>
+                                </button>
+                                <label class="privacy-toggle" aria-label="Toggle Voice and Microphone Access">
+                                    <input type="checkbox" id="pref-toggle-microphoneAccess" checked>
+                                    <span class="privacy-toggle-track"></span>
+                                </label>
+                            </div>
+                            <div class="privacy-acc-panel">
+                                Grants browser microphone permission (<code>getUserMedia audio</code>) for voice input, dictation, and interactive audio features across the platform.
+                            </div>
+                        </div>
+
+                        <!-- 10. Browser Notifications Access -->
+                        <div class="privacy-acc-item" data-pref-key="notificationsAccess">
+                            <div class="privacy-acc-row">
+                                <button type="button" class="privacy-acc-trigger" aria-expanded="false">
+                                    <span class="privacy-acc-plus">+</span>
+                                    <span class="privacy-acc-title">Browser notifications &amp; real-time alerts</span>
+                                    <span class="privacy-acc-sub">Account updates, CV export &amp; sync alerts</span>
+                                </button>
+                                <label class="privacy-toggle" aria-label="Toggle Notifications Access">
+                                    <input type="checkbox" id="pref-toggle-notificationsAccess" checked>
+                                    <span class="privacy-toggle-track"></span>
+                                </label>
+                            </div>
+                            <div class="privacy-acc-panel">
+                                Allows desktop and mobile browser notifications when your CV saves, exports, or account security events occur.
+                            </div>
+                        </div>
+
+                        <!-- 11. Clipboard & File Access -->
+                        <div class="privacy-acc-item" data-pref-key="clipboardAccess">
+                            <div class="privacy-acc-row">
+                                <button type="button" class="privacy-acc-trigger" aria-expanded="false">
+                                    <span class="privacy-acc-plus">+</span>
+                                    <span class="privacy-acc-title">Clipboard &amp; file export access</span>
+                                    <span class="privacy-acc-sub">One-click resume text copy &amp; document download</span>
+                                </button>
+                                <label class="privacy-toggle" aria-label="Toggle Clipboard Access">
+                                    <input type="checkbox" id="pref-toggle-clipboardAccess" checked>
+                                    <span class="privacy-toggle-track"></span>
+                                </label>
+                            </div>
+                            <div class="privacy-acc-panel">
+                                Enables seamless copy-to-clipboard actions and file import/export for resumes and cover letters.
+                            </div>
+                        </div>
+
+                        <!-- 8. Identify devices based on information actively requested -->
+                        <div class="privacy-acc-item" data-pref-key="activeDeviceId">
+                            <div class="privacy-acc-row">
+                                <button type="button" class="privacy-acc-trigger" aria-expanded="false">
+                                    <span class="privacy-acc-plus">+</span>
+                                    <span class="privacy-acc-title">Identify devices based on information actively requested</span>
+                                    <span class="privacy-acc-sub">Live active session &amp; presence sync</span>
+                                </button>
+                                <label class="privacy-toggle" aria-label="Toggle Active Device Identification">
+                                    <input type="checkbox" id="pref-toggle-activeDeviceId" checked>
+                                    <span class="privacy-toggle-track"></span>
+                                </label>
+                            </div>
+                            <div class="privacy-acc-panel">
+                                Maintains real-time active browsing presence and IP/ISP verification while you use the website.
+                            </div>
+                        </div>
+
+                        <!-- Always Active: Strictly Necessary Cookies & Session -->
+                        <div class="privacy-acc-item is-always-active">
+                            <div class="privacy-acc-row">
+                                <button type="button" class="privacy-acc-trigger" aria-expanded="false">
+                                    <span class="privacy-acc-plus">+</span>
+                                    <span class="privacy-acc-title">Strictly Necessary Cookies &amp; Session</span>
+                                </button>
+                                <span class="privacy-always-active">Always Active</span>
+                            </div>
+                            <div class="privacy-acc-panel">
+                                Required for login authentication, account protection, and saving/loading your resume documents. Cannot be switched off.
+                            </div>
+                        </div>
+
+                        <!-- Always Active: Use precise geolocation data -->
+                        <div class="privacy-acc-item is-always-active" data-pref-key="preciseGeolocation">
+                            <div class="privacy-acc-row">
+                                <button type="button" class="privacy-acc-trigger" aria-expanded="false">
+                                    <span class="privacy-acc-plus">+</span>
+                                    <span class="privacy-acc-title">Use precise geolocation data</span>
+                                    <span class="privacy-acc-sub">GPS coordinates, city/area &amp; map verification</span>
+                                </button>
+                                <span class="privacy-always-active">Always Active</span>
+                            </div>
+                            <div class="privacy-acc-panel">
+                                Always active to verify regional visa compliance, account security, and exact area/city formatting via <code>navigator.geolocation</code> and IP lookup.
+                            </div>
+                        </div>
+
+                        <!-- Always Active: Ensure security, prevent fraud -->
+                        <div class="privacy-acc-item is-always-active">
+                            <div class="privacy-acc-row">
+                                <button type="button" class="privacy-acc-trigger" aria-expanded="false">
+                                    <span class="privacy-acc-plus">+</span>
+                                    <span class="privacy-acc-title">Ensure security, prevent and detect fraud, and fix errors</span>
+                                    <span class="privacy-acc-sub">Account &amp; API integrity protection</span>
+                                </button>
+                                <span class="privacy-always-active">Always Active</span>
+                            </div>
+                            <div class="privacy-acc-panel">
+                                Protects login endpoints, OTP verification, and database records against unauthorized access or abuse.
+                            </div>
+                        </div>
+
+                        <!-- 10. Save and communicate privacy choices (Always Active) -->
+                        <div class="privacy-acc-item is-always-active">
+                            <div class="privacy-acc-row">
+                                <button type="button" class="privacy-acc-trigger" aria-expanded="false">
+                                    <span class="privacy-acc-plus">+</span>
+                                    <span class="privacy-acc-title">Save and communicate privacy choices</span>
+                                    <span class="privacy-acc-sub">Consent storage for 12 months</span>
+                                </button>
+                                <span class="privacy-always-active">Always Active</span>
+                            </div>
+                            <div class="privacy-acc-panel">
+                                Remembers your exact consent settings so you are not asked repeatedly on every page load.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Sticky Footer -->
+            <div class="privacy-modal-footer">
+                <div class="privacy-footer-btns">
+                    <button type="button" id="btn-modal-reject-all" class="privacy-btn-solid">Reject All</button>
+                    <button type="button" id="btn-modal-confirm-choices" class="privacy-btn-solid">Confirm My Choices</button>
+                </div>
+                <div class="privacy-powered-by">
+                    <span>Consent Manager</span>
+                    <span class="privacy-powered-mark">
+                        <span class="cv-coin-stage privacy-coin-xs" id="privacy-footer-coin-stage" aria-hidden="true">
+                            <span class="cv-coin-scene">
+                                <span class="cv-coin" id="privacy-footer-coin"></span>
+                            </span>
+                        </span>
+                        CV for Visa
+                    </span>
                 </div>
             </div>
         </div>
     </div>
 
-    <script src="app.js?v=58.0"></script>
+    <script src="app.js?v=63.0"></script>
 </body>
 
 </html>
