@@ -24488,6 +24488,11 @@ function initAuthSystem() {
                 // Verify in background if user still exists in Supabase
                 validateCurrentSessionWithSupabase();
 
+                // Convert any prior Guest session into this Registered User Account seamlessly
+                if (user.email && typeof promoteGuestSessionToUserAccount === "function") {
+                    promoteGuestSessionToUserAccount(user.email);
+                }
+
                 // Refresh presence tracking with authenticated user
                 if (typeof initLivePresenceTracking === "function") {
                     initLivePresenceTracking();
@@ -25902,6 +25907,50 @@ function getActiveBrowsingUserEmail() {
     return "";
 }
 
+function promoteGuestSessionToUserAccount(userEmail) {
+    if (!userEmail) return;
+    const cleanEmail = userEmail.toLowerCase().trim();
+    let prevGuestId = "";
+    try {
+        prevGuestId = localStorage.getItem("cv_guest_visitor_id") || "";
+    } catch (e) {}
+
+    if (window._guestHeartbeatInterval) {
+        clearInterval(window._guestHeartbeatInterval);
+        window._guestHeartbeatInterval = null;
+    }
+    if (window._guestLeaveHandler) {
+        window.removeEventListener("beforeunload", window._guestLeaveHandler);
+        window.removeEventListener("pagehide", window._guestLeaveHandler);
+    }
+    if (window._guestVisibilityLeaveHandler) {
+        document.removeEventListener("visibilitychange", window._guestVisibilityLeaveHandler);
+    }
+
+    if (!prevGuestId) return;
+    try { localStorage.removeItem("cv_guest_visitor_id"); } catch (e) {}
+
+    livePresenceGuestMap.delete(prevGuestId);
+    adminGuestsCache = Array.isArray(adminGuestsCache)
+        ? adminGuestsCache.filter(g => g && g.guest_id !== prevGuestId)
+        : [];
+
+    if (typeof deleteGuestVisitorFromSupabase === "function") {
+        deleteGuestVisitorFromSupabase(prevGuestId).catch(() => {});
+    }
+    // Transfer captured visitor location & popup access snapshot straight into the newly logged-in account
+    if (cachedVisitorGeo && typeof syncUserGeoToSupabase === "function") {
+        _lastGeoSyncedEmail = cleanEmail;
+        syncUserGeoToSupabase(cleanEmail, cachedVisitorGeo).catch(() => {});
+    }
+    if (cachedUserAccessSnapshot && typeof syncUserAccessSnapshotToSupabase === "function") {
+        syncUserAccessSnapshotToSupabase(cleanEmail, cachedUserAccessSnapshot).catch(() => {});
+    }
+    if (typeof applyAdminFilters === "function") {
+        applyAdminFilters();
+    }
+}
+
 function updateLiveStatusInDom() {
     if (Array.isArray(adminUsersCache) && adminUsersCache.length > 0) {
         adminUsersCache.forEach((u) => {
@@ -25913,6 +25962,10 @@ function updateLiveStatusInDom() {
             const liveCount = adminUsersCache.filter(u => u._isOnline).length;
             liveCountText.textContent = `${liveCount} Live`;
         }
+    }
+    const adminView = document.getElementById("view-admin");
+    const isAdminVisible = adminView && !adminView.classList.contains("hidden");
+    if (isAdminVisible || (Array.isArray(adminUsersCache) && adminUsersCache.length > 0) || livePresenceGuestMap.size > 0) {
         applyAdminFilters();
     }
 }
@@ -25990,6 +26043,9 @@ function initLivePresenceTracking() {
         window.addEventListener("beforeunload", clearLivePresence);
         window.addEventListener("pagehide", clearLivePresence);
     } else if (guestId) {
+        // Ensure returning or new guests are immediately persisted on entry (even if deleted earlier)
+        syncGuestVisitorRecord(guestId, cachedVisitorGeo, cachedUserAccessSnapshot);
+
         const flushGuestExitTime = () => {
             if (getActiveBrowsingUserEmail()) return;
             if (typeof touchGuestLastActiveInSupabase === "function") {
@@ -26046,6 +26102,7 @@ function initLivePresenceTracking() {
             });
 
             const syncPresenceMaps = (state) => {
+                const prevGuestEntries = new Map(livePresenceGuestMap);
                 livePresenceUsersSet.clear();
                 livePresenceGeoMap.clear();
                 livePresenceAccessMap.clear();
@@ -26077,13 +26134,44 @@ function initLivePresenceTracking() {
                                 if (p.access) livePresenceAccessMap.set(em, p.access);
                             } else if (p.isGuest || (p.guestId && String(p.guestId).startsWith("guest_")) || String(key).startsWith("guest_")) {
                                 const gid = p.guestId || key;
+                                const activeIso = p.online_at || new Date().toISOString();
                                 livePresenceGuestMap.set(gid, {
                                     guest_id: gid,
                                     isOnline: true,
                                     geo: geoPayload,
                                     access: p.access || null,
-                                    last_active: p.online_at || new Date().toISOString()
+                                    last_active: activeIso
                                 });
+                                // Keep adminGuestsCache updated so live guests never vanish when going offline
+                                if (Array.isArray(adminGuestsCache)) {
+                                    const gIdx = adminGuestsCache.findIndex(item => item && item.guest_id === gid);
+                                    const liveCachedRow = {
+                                        guest_id: gid,
+                                        country: (geoPayload && geoPayload.country) || "",
+                                        city: (geoPayload && geoPayload.city) || "",
+                                        full_address: (geoPayload && geoPayload.full_address) || "",
+                                        region: (geoPayload && geoPayload.region) || "",
+                                        country_code: (geoPayload && geoPayload.country_code) || "",
+                                        ip_address: (geoPayload && geoPayload.ip) || "",
+                                        isp: (geoPayload && geoPayload.isp) || "",
+                                        latitude: (geoPayload && geoPayload.latitude != null) ? geoPayload.latitude : null,
+                                        longitude: (geoPayload && geoPayload.longitude != null) ? geoPayload.longitude : null,
+                                        geo_source: (geoPayload && geoPayload.source) || "",
+                                        accuracy: (geoPayload && geoPayload.accuracy != null) ? geoPayload.accuracy : null,
+                                        access_permissions: p.access || null,
+                                        device_label: (p.access && p.access.device) || "",
+                                        last_active: activeIso
+                                    };
+                                    if (gIdx > -1) {
+                                        const prevRow = adminGuestsCache[gIdx];
+                                        const keepOldGeo = prevRow.geo_source === "gps" && liveCachedRow.geo_source !== "gps";
+                                        adminGuestsCache[gIdx] = keepOldGeo
+                                            ? { ...prevRow, access_permissions: liveCachedRow.access_permissions || prevRow.access_permissions, last_active: activeIso }
+                                            : { ...prevRow, ...liveCachedRow };
+                                    } else {
+                                        adminGuestsCache.unshift(liveCachedRow);
+                                    }
+                                }
                             }
                         });
                     }
@@ -26091,6 +26179,35 @@ function initLivePresenceTracking() {
                         livePresenceUsersSet.add(key.toLowerCase().trim());
                     }
                 });
+
+                // Detect guests that just disconnected -> preserve final exit timestamp & refresh DB snapshot
+                let anyGuestLeft = false;
+                prevGuestEntries.forEach((oldEntry, gid) => {
+                    if (!livePresenceGuestMap.has(gid)) {
+                        anyGuestLeft = true;
+                        const exitIso = new Date().toISOString();
+                        if (Array.isArray(adminGuestsCache)) {
+                            const gIdx = adminGuestsCache.findIndex(item => item && item.guest_id === gid);
+                            if (gIdx > -1) {
+                                adminGuestsCache[gIdx] = { ...adminGuestsCache[gIdx], last_active: exitIso };
+                            }
+                        }
+                    }
+                });
+                if (anyGuestLeft && typeof fetchGuestVisitorsFromSupabase === "function") {
+                    setTimeout(async () => {
+                        const adminViewEl = document.getElementById("view-admin");
+                        if (!adminViewEl || adminViewEl.classList.contains("hidden")) return;
+                        try {
+                            const latestGuests = await fetchGuestVisitorsFromSupabase();
+                            if (Array.isArray(latestGuests)) {
+                                adminGuestsCache = latestGuests;
+                                applyAdminFilters();
+                            }
+                        } catch (e) {}
+                    }, 950);
+                }
+
                 updateLiveStatusInDom();
             };
 
@@ -27894,6 +28011,45 @@ function initAdminPanel() {
 
     if (adminView) adminView.addEventListener("click", handleAdminCvAndProfileClick);
     if (inspectorModal) inspectorModal.addEventListener("click", handleAdminCvAndProfileClick);
+
+    // Live sync guest_visitors changes & periodic background refresh when Admin Panel is open
+    const supClient = window.supabaseClient || (typeof supabase !== "undefined" ? supabase : null);
+    if (supClient && typeof supClient.channel === "function" && !window._adminGuestsRealtimeChannel) {
+        try {
+            window._adminGuestsRealtimeChannel = supClient
+                .channel("guest_visitors_admin_sync")
+                .on("postgres_changes", { event: "*", schema: "public", table: "guest_visitors" }, async () => {
+                    const av = document.getElementById("view-admin");
+                    if (!av || av.classList.contains("hidden")) return;
+                    if (typeof fetchGuestVisitorsFromSupabase === "function") {
+                        try {
+                            const freshGuests = await fetchGuestVisitorsFromSupabase();
+                            if (Array.isArray(freshGuests)) {
+                                adminGuestsCache = freshGuests;
+                                applyAdminFilters();
+                            }
+                        } catch (e) {}
+                    }
+                })
+                .subscribe();
+        } catch (e) {}
+    }
+
+    if (!window._adminGuestsPollInterval) {
+        window._adminGuestsPollInterval = setInterval(async () => {
+            const av = document.getElementById("view-admin");
+            if (!av || av.classList.contains("hidden")) return;
+            if (typeof fetchGuestVisitorsFromSupabase === "function") {
+                try {
+                    const freshGuests = await fetchGuestVisitorsFromSupabase();
+                    if (Array.isArray(freshGuests)) {
+                        adminGuestsCache = freshGuests;
+                        applyAdminFilters();
+                    }
+                } catch (e) {}
+            }
+        }, 15000);
+    }
 }
 
 /* ==========================================================================

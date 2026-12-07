@@ -1015,7 +1015,7 @@ async function touchGuestLastActiveInSupabase(guestId, opts) {
                 localStorage.setItem("cv_guest_visitors_cache", JSON.stringify(list));
             }
         }
-    } catch (e) {}
+    } catch (e) { }
 
     if (!_hasGuestVisitorsTable) return false;
     try {
@@ -1031,7 +1031,7 @@ async function touchGuestLastActiveInSupabase(guestId, opts) {
             body: JSON.stringify({ last_active: nowIso })
         });
         return res.ok;
-    } catch (e) {}
+    } catch (e) { }
     return false;
 }
 
