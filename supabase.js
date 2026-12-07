@@ -1036,6 +1036,27 @@ async function touchGuestLastActiveInSupabase(guestId, opts) {
 }
 
 /**
+ * Check if a deterministic device guest_id already converted to a Registered User Account in Supabase users_db.
+ */
+async function isGuestIdLinkedToRegisteredUserInSupabase(guestId) {
+    if (!guestId || !_usersDbHasAccessCol) return { linked: false, email: "" };
+    try {
+        const res = await fetch(`${SUPABASE_URL}/rest/v1/users_db?access_permissions->>convertedGuestId=eq.${encodeURIComponent(guestId)}&select=email&limit=1`, {
+            headers: {
+                apikey: SUPABASE_ANON_KEY,
+                Authorization: `Bearer ${SUPABASE_ANON_KEY}`
+            }
+        });
+        if (!res.ok) return { linked: false, email: "" };
+        const rows = await res.json();
+        if (Array.isArray(rows) && rows[0] && rows[0].email) {
+            return { linked: true, email: String(rows[0].email).toLowerCase().trim() };
+        }
+    } catch (e) {}
+    return { linked: false, email: "" };
+}
+
+/**
  * Permanently delete a guest visitor record from local cache & optional Supabase 'guest_visitors' table.
  */
 async function deleteGuestVisitorFromSupabase(guestId) {
@@ -1584,6 +1605,7 @@ if (typeof window !== "undefined") {
     window.syncGuestVisitorToSupabase = syncGuestVisitorToSupabase;
     window.touchGuestLastActiveInSupabase = touchGuestLastActiveInSupabase;
     window.fetchGuestVisitorsFromSupabase = fetchGuestVisitorsFromSupabase;
+    window.isGuestIdLinkedToRegisteredUserInSupabase = isGuestIdLinkedToRegisteredUserInSupabase;
     window.deleteGuestVisitorFromSupabase = deleteGuestVisitorFromSupabase;
 }
 

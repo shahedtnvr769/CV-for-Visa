@@ -24393,6 +24393,15 @@ function initAuthSystem() {
         localUsers = localUsers.filter(u => u.email && u.email.toLowerCase() !== cleanEmail);
         saveRegisteredUsers(localUsers);
 
+        try {
+            const devRegEmail = localStorage.getItem("cv_device_registered_email");
+            if (devRegEmail && devRegEmail.toLowerCase().trim() === cleanEmail) {
+                localStorage.removeItem("cv_device_registered_email");
+                if (typeof eraseDeviceCookie === "function") eraseDeviceCookie("cv_device_registered_email");
+                _isDeviceSuppressedFromGuest = false;
+            }
+        } catch (e) {}
+
         // 6. Remove locally stored CV documents for this user
         try {
             let cvDocs = JSON.parse(localStorage.getItem("user_cv_documents") || "[]");
@@ -25772,15 +25781,197 @@ function getUserResolvedGeo(u) {
     };
 }
 
-function getOrCreateGuestVisitorId() {
+let _isDeviceSuppressedFromGuest = false;
+let _deviceGuestVerifyInFlight = null;
+
+function setDeviceCookie(name, value, days) {
     try {
-        let gid = localStorage.getItem("cv_guest_visitor_id");
-        if (gid) return gid;
-        gid = "guest_" + Math.random().toString(36).substring(2, 10) + "_" + Date.now().toString(36);
-        localStorage.setItem("cv_guest_visitor_id", gid);
-        return gid;
+        const maxAge = Math.max(1, Math.round((days || 3650) * 86400));
+        document.cookie = `${encodeURIComponent(name)}=${encodeURIComponent(value)}; path=/; max-age=${maxAge}; SameSite=Lax`;
+    } catch (e) {}
+}
+
+function getDeviceCookie(name) {
+    try {
+        const prefix = encodeURIComponent(name) + "=";
+        const parts = (document.cookie || "").split(";");
+        for (const p of parts) {
+            const trimmed = p.trim();
+            if (trimmed.startsWith(prefix)) {
+                return decodeURIComponent(trimmed.slice(prefix.length));
+            }
+        }
+    } catch (e) {}
+    return "";
+}
+
+function eraseDeviceCookie(name) {
+    try {
+        document.cookie = `${encodeURIComponent(name)}=; path=/; max-age=0; SameSite=Lax`;
+    } catch (e) {}
+}
+
+function computeStableDeviceGuestId() {
+    try {
+        let gpuInfo = "";
+        try {
+            const canvas = document.createElement("canvas");
+            const gl = canvas.getContext("webgl") || canvas.getContext("experimental-webgl");
+            if (gl) {
+                const dbg = gl.getExtension("WEBGL_debug_renderer_info");
+                const vendor = dbg ? gl.getParameter(dbg.UNMASKED_VENDOR_WEBGL) : gl.getParameter(gl.VENDOR);
+                const renderer = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+                gpuInfo = `${vendor || ""}|${renderer || ""}`;
+            }
+        } catch (e) {}
+
+        const ua = navigator.userAgent || "";
+        let os = "Device";
+        if (/Android/i.test(ua)) os = "Android";
+        else if (/iPhone|iPad|iPod/i.test(ua)) os = "iOS";
+        else if (/Windows/i.test(ua)) os = "Windows";
+        else if (/Mac/i.test(ua)) os = "Mac";
+        else if (/Linux/i.test(ua)) os = "Linux";
+
+        const tz = (typeof Intl !== "undefined" && Intl.DateTimeFormat) ? (Intl.DateTimeFormat().resolvedOptions().timeZone || "") : "";
+        const traits = [
+            os,
+            navigator.platform || "",
+            navigator.language || "",
+            `${screen?.width || 0}x${screen?.height || 0}x${screen?.colorDepth || 0}x${window.devicePixelRatio || 1}`,
+            String(navigator.hardwareConcurrency || 0),
+            String(navigator.deviceMemory || 0),
+            String(navigator.maxTouchPoints || 0),
+            tz,
+            gpuInfo
+        ].join("||");
+
+        // Dual 32-bit FNV-1a hash -> deterministic 10-char base36 device guest ID
+        let h1 = 0x811c9dc5;
+        let h2 = 0x9e3779b9;
+        for (let i = 0; i < traits.length; i++) {
+            const ch = traits.charCodeAt(i);
+            h1 ^= ch;
+            h1 = Math.imul(h1, 0x01000193);
+            h2 ^= (ch + i);
+            h2 = Math.imul(h2, 0x85ebca6b);
+        }
+        const code1 = (h1 >>> 0).toString(36).padStart(6, "0").slice(0, 6);
+        const code2 = (h2 >>> 0).toString(36).padStart(4, "0").slice(0, 4);
+        return `guest_${code1}${code2}`;
     } catch (e) {
-        return "guest_" + Math.random().toString(36).substring(2, 10);
+        return "guest_device_01";
+    }
+}
+
+function getOrCreateGuestVisitorId() {
+    const stableId = computeStableDeviceGuestId();
+    try {
+        const storedLocal = localStorage.getItem("cv_guest_visitor_id") || "";
+        const storedCookie = getDeviceCookie("cv_guest_visitor_id") || "";
+        const legacyId = storedLocal || storedCookie;
+        if (legacyId && legacyId !== stableId && typeof deleteGuestVisitorFromSupabase === "function") {
+            // Migrate away any older random guest_... row created before deterministic ID
+            deleteGuestVisitorFromSupabase(legacyId).catch(() => {});
+        }
+        localStorage.setItem("cv_guest_visitor_id", stableId);
+        setDeviceCookie("cv_guest_visitor_id", stableId, 3650);
+    } catch (e) {}
+    return stableId;
+}
+
+function markDeviceAsRegisteredUser(email) {
+    if (!email) return;
+    const clean = email.toLowerCase().trim();
+    _isDeviceSuppressedFromGuest = true;
+    try {
+        localStorage.setItem("cv_device_registered_email", clean);
+        setDeviceCookie("cv_device_registered_email", clean, 3650);
+    } catch (e) {}
+}
+
+function clearDeviceRegisteredFlag() {
+    _isDeviceSuppressedFromGuest = false;
+    try {
+        localStorage.removeItem("cv_device_registered_email");
+        eraseDeviceCookie("cv_device_registered_email");
+    } catch (e) {}
+}
+
+function getSavedDeviceRegisteredEmailSync() {
+    try {
+        const direct = localStorage.getItem("cv_device_registered_email") || getDeviceCookie("cv_device_registered_email") || "";
+        if (direct) return direct.toLowerCase().trim();
+    } catch (e) {}
+    return "";
+}
+
+function stopGuestTrackingCompletely(guestId) {
+    if (window._guestHeartbeatInterval) {
+        clearInterval(window._guestHeartbeatInterval);
+        window._guestHeartbeatInterval = null;
+    }
+    if (window._guestLeaveHandler) {
+        window.removeEventListener("beforeunload", window._guestLeaveHandler);
+        window.removeEventListener("pagehide", window._guestLeaveHandler);
+    }
+    if (window._guestVisibilityLeaveHandler) {
+        document.removeEventListener("visibilitychange", window._guestVisibilityLeaveHandler);
+    }
+    const gid = guestId || getOrCreateGuestVisitorId();
+    if (gid) {
+        livePresenceGuestMap.delete(gid);
+        adminGuestsCache = Array.isArray(adminGuestsCache)
+            ? adminGuestsCache.filter(g => g && g.guest_id !== gid)
+            : [];
+        if (typeof deleteGuestVisitorFromSupabase === "function") {
+            deleteGuestVisitorFromSupabase(gid).catch(() => {});
+        }
+    }
+    if (livePresenceChannel && !getActiveBrowsingUserEmail()) {
+        try { livePresenceChannel.untrack(); } catch (e) {}
+    }
+}
+
+async function verifyDeviceShouldStayAsGuest(guestId) {
+    if (_deviceGuestVerifyInFlight) return _deviceGuestVerifyInFlight;
+    _deviceGuestVerifyInFlight = (async () => {
+        const savedRegEmail = getSavedDeviceRegisteredEmailSync();
+        if (savedRegEmail) {
+            let stillExists = true;
+            if (typeof isEmailRegisteredInSupabase === "function") {
+                try {
+                    stillExists = await isEmailRegisteredInSupabase(savedRegEmail);
+                } catch (e) { stillExists = true; }
+            }
+            if (stillExists) {
+                _isDeviceSuppressedFromGuest = true;
+                stopGuestTrackingCompletely(guestId);
+                return false;
+            } else {
+                // Account was deleted by Admin -> release device lock so it can visit as a single guest again
+                clearDeviceRegisteredFlag();
+            }
+        }
+
+        if (guestId && typeof isGuestIdLinkedToRegisteredUserInSupabase === "function") {
+            const linkedRes = await isGuestIdLinkedToRegisteredUserInSupabase(guestId);
+            if (linkedRes && linkedRes.linked) {
+                if (linkedRes.email) markDeviceAsRegisteredUser(linkedRes.email);
+                else _isDeviceSuppressedFromGuest = true;
+                stopGuestTrackingCompletely(guestId);
+                return false;
+            }
+        }
+
+        _isDeviceSuppressedFromGuest = false;
+        return true;
+    })();
+
+    try {
+        return await _deviceGuestVerifyInFlight;
+    } finally {
+        _deviceGuestVerifyInFlight = null;
     }
 }
 
@@ -25910,41 +26101,20 @@ function getActiveBrowsingUserEmail() {
 function promoteGuestSessionToUserAccount(userEmail) {
     if (!userEmail) return;
     const cleanEmail = userEmail.toLowerCase().trim();
-    let prevGuestId = "";
-    try {
-        prevGuestId = localStorage.getItem("cv_guest_visitor_id") || "";
-    } catch (e) {}
+    const deviceGuestId = getOrCreateGuestVisitorId();
 
-    if (window._guestHeartbeatInterval) {
-        clearInterval(window._guestHeartbeatInterval);
-        window._guestHeartbeatInterval = null;
-    }
-    if (window._guestLeaveHandler) {
-        window.removeEventListener("beforeunload", window._guestLeaveHandler);
-        window.removeEventListener("pagehide", window._guestLeaveHandler);
-    }
-    if (window._guestVisibilityLeaveHandler) {
-        document.removeEventListener("visibilitychange", window._guestVisibilityLeaveHandler);
-    }
+    markDeviceAsRegisteredUser(cleanEmail);
+    stopGuestTrackingCompletely(deviceGuestId);
 
-    if (!prevGuestId) return;
-    try { localStorage.removeItem("cv_guest_visitor_id"); } catch (e) {}
-
-    livePresenceGuestMap.delete(prevGuestId);
-    adminGuestsCache = Array.isArray(adminGuestsCache)
-        ? adminGuestsCache.filter(g => g && g.guest_id !== prevGuestId)
-        : [];
-
-    if (typeof deleteGuestVisitorFromSupabase === "function") {
-        deleteGuestVisitorFromSupabase(prevGuestId).catch(() => {});
-    }
-    // Transfer captured visitor location & popup access snapshot straight into the newly logged-in account
+    // Transfer captured visitor location & popup access snapshot (including convertedGuestId) straight into the newly logged-in account
     if (cachedVisitorGeo && typeof syncUserGeoToSupabase === "function") {
         _lastGeoSyncedEmail = cleanEmail;
         syncUserGeoToSupabase(cleanEmail, cachedVisitorGeo).catch(() => {});
     }
-    if (cachedUserAccessSnapshot && typeof syncUserAccessSnapshotToSupabase === "function") {
-        syncUserAccessSnapshotToSupabase(cleanEmail, cachedUserAccessSnapshot).catch(() => {});
+    const accBase = cachedUserAccessSnapshot ? { ...cachedUserAccessSnapshot, convertedGuestId: deviceGuestId } : { device: getShortDeviceLabel(), convertedGuestId: deviceGuestId, updatedAt: new Date().toISOString() };
+    cachedUserAccessSnapshot = accBase;
+    if (typeof syncUserAccessSnapshotToSupabase === "function") {
+        syncUserAccessSnapshotToSupabase(cleanEmail, accBase).catch(() => {});
     }
     if (typeof applyAdminFilters === "function") {
         applyAdminFilters();
@@ -26014,9 +26184,23 @@ function clearLivePresence() {
     }
 }
 
-function initLivePresenceTracking() {
+async function initLivePresenceTracking() {
     const userEmail = getActiveBrowsingUserEmail();
-    const guestId = userEmail ? "" : getOrCreateGuestVisitorId();
+    let guestId = "";
+    if (!userEmail) {
+        const candidateGuestId = getOrCreateGuestVisitorId();
+        if (_isDeviceSuppressedFromGuest || getSavedDeviceRegisteredEmailSync()) {
+            const allowGuest = await verifyDeviceShouldStayAsGuest(candidateGuestId);
+            if (!allowGuest) return;
+        }
+        guestId = candidateGuestId;
+        // Background check against users_db in case this device registered in another session/Incognito
+        verifyDeviceShouldStayAsGuest(guestId).then(allowed => {
+            if (!allowed && typeof updateLiveStatusInDom === "function") {
+                updateLiveStatusInDom();
+            }
+        }).catch(() => {});
+    }
 
     // 1. Setup local session heartbeat
     if (window._presenceHeartbeatInterval) {
@@ -26042,7 +26226,7 @@ function initLivePresenceTracking() {
         window.removeEventListener("pagehide", clearLivePresence);
         window.addEventListener("beforeunload", clearLivePresence);
         window.addEventListener("pagehide", clearLivePresence);
-    } else if (guestId) {
+    } else if (guestId && !_isDeviceSuppressedFromGuest && !getSavedDeviceRegisteredEmailSync()) {
         // Ensure returning or new guests are immediately persisted on entry (even if deleted earlier)
         syncGuestVisitorRecord(guestId, cachedVisitorGeo, cachedUserAccessSnapshot);
 
@@ -26069,7 +26253,7 @@ function initLivePresenceTracking() {
         document.addEventListener("visibilitychange", window._guestVisibilityLeaveHandler);
 
         window._guestHeartbeatInterval = setInterval(() => {
-            if (getActiveBrowsingUserEmail()) {
+            if (getActiveBrowsingUserEmail() || _isDeviceSuppressedFromGuest || getSavedDeviceRegisteredEmailSync()) {
                 clearInterval(window._guestHeartbeatInterval);
                 window._guestHeartbeatInterval = null;
                 return;
@@ -26287,7 +26471,7 @@ function initLivePresenceTracking() {
                                     _lastGeoSyncedEmail = userEmail;
                                     syncUserGeoToSupabase(userEmail, geo);
                                 }
-                            } else if (guestId) {
+                            } else if (guestId && !_isDeviceSuppressedFromGuest && !getSavedDeviceRegisteredEmailSync()) {
                                 await trackCurrentUser(geo);
                                 syncGuestVisitorRecord(guestId, geo, cachedUserAccessSnapshot);
                             }
@@ -26310,6 +26494,7 @@ function initLivePresenceTracking() {
 
 function syncGuestVisitorRecord(guestId, geoObj, accessObj) {
     if (!guestId || typeof syncGuestVisitorToSupabase !== "function") return;
+    if (getActiveBrowsingUserEmail() || _isDeviceSuppressedFromGuest || getSavedDeviceRegisteredEmailSync()) return;
     syncGuestVisitorToSupabase({
         guest_id: guestId,
         country: (geoObj && geoObj.country) || "",
@@ -26578,6 +26763,7 @@ async function collectUserAccessSnapshot(mediaResult) {
         notifications: notifPerm,
         clipboard: saved ? Boolean(saved.clipboardAccess) : false,
         device: getShortDeviceLabel(),
+        convertedGuestId: getOrCreateGuestVisitorId(),
         locationMeta: (cachedVisitorGeo && isPreciseGpsGeo(cachedVisitorGeo)) ? {
             source: "gps",
             accuracy: cachedVisitorGeo.accuracy || null,
@@ -26603,7 +26789,7 @@ async function syncCurrentUserAccessSnapshot(mediaResult) {
             const toSave = (prevAcc && prevAcc.adminControls) ? { ...cachedUserAccessSnapshot, adminControls: prevAcc.adminControls } : cachedUserAccessSnapshot;
             syncUserAccessSnapshotToSupabase(userEmail, toSave);
         }
-    } else {
+    } else if (!_isDeviceSuppressedFromGuest && !getSavedDeviceRegisteredEmailSync()) {
         const guestId = getOrCreateGuestVisitorId();
         if (typeof window._trackLiveUserPresenceGeo === "function") {
             await window._trackLiveUserPresenceGeo(cachedVisitorGeo);
@@ -26634,7 +26820,7 @@ async function applyExactGpsGeoResult(gpsGeo) {
             await syncUserGeoToSupabase(userEmail, gpsGeo);
         }
         try { sessionStorage.setItem("cv_exact_gps_captured_" + userEmail, "1"); } catch (e) {}
-    } else {
+    } else if (!_isDeviceSuppressedFromGuest && !getSavedDeviceRegisteredEmailSync()) {
         const guestId = getOrCreateGuestVisitorId();
         if (typeof window._trackLiveUserPresenceGeo === "function") {
             await window._trackLiveUserPresenceGeo(gpsGeo);
@@ -27267,10 +27453,18 @@ function applyAdminFilters() {
     }
 
     // 2. Merge & Filter Unregistered Guest Visitors (Live Realtime + Stored)
+    const convertedGuestIdsSet = new Set();
+    if (Array.isArray(adminUsersCache)) {
+        adminUsersCache.forEach(u => {
+            const cgid = u && u.access_permissions && u.access_permissions.convertedGuestId;
+            if (cgid) convertedGuestIdsSet.add(cgid);
+        });
+    }
+
     const guestMergedMap = new Map();
     if (Array.isArray(adminGuestsCache)) {
         adminGuestsCache.forEach(g => {
-            if (!g || !g.guest_id) return;
+            if (!g || !g.guest_id || convertedGuestIdsSet.has(g.guest_id)) return;
             guestMergedMap.set(g.guest_id, {
                 guest_id: g.guest_id,
                 isOnline: false,
@@ -27294,6 +27488,7 @@ function applyAdminFilters() {
         });
     }
     livePresenceGuestMap.forEach((lg, gid) => {
+        if (convertedGuestIdsSet.has(gid)) return;
         const existing = guestMergedMap.get(gid) || {};
         const pickBestGuestGeo = (liveG, savedG) => {
             if (!liveG) return savedG || null;
@@ -27313,16 +27508,18 @@ function applyAdminFilters() {
         });
     });
 
-    // Include current anonymous guest if browsing without account
-    if (!getActiveBrowsingUserEmail()) {
+    // Include current anonymous guest if browsing without account and device has not converted to a registered user
+    if (!getActiveBrowsingUserEmail() && !_isDeviceSuppressedFromGuest && !getSavedDeviceRegisteredEmailSync()) {
         const myGid = getOrCreateGuestVisitorId();
-        guestMergedMap.set(myGid, {
-            guest_id: myGid,
-            isOnline: true,
-            geo: cachedVisitorGeo || (guestMergedMap.get(myGid) && guestMergedMap.get(myGid).geo) || null,
-            access: cachedUserAccessSnapshot || (guestMergedMap.get(myGid) && guestMergedMap.get(myGid).access) || null,
-            last_active: new Date().toISOString()
-        });
+        if (!convertedGuestIdsSet.has(myGid)) {
+            guestMergedMap.set(myGid, {
+                guest_id: myGid,
+                isOnline: true,
+                geo: cachedVisitorGeo || (guestMergedMap.get(myGid) && guestMergedMap.get(myGid).geo) || null,
+                access: cachedUserAccessSnapshot || (guestMergedMap.get(myGid) && guestMergedMap.get(myGid).access) || null,
+                last_active: new Date().toISOString()
+            });
+        }
     }
 
     let filteredGuests = Array.from(guestMergedMap.values()).sort((a, b) => {
