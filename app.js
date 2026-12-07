@@ -25660,16 +25660,20 @@ async function getAdminCvsList() {
 
 let adminUsersCache = [];
 let adminCvsCache = [];
+let adminGuestsCache = [];
 let isAdminLiveFilterActive = false;
 let adminUserSearchQuery = "";
-let adminCvSearchQuery = "";
-let adminCvFormatFilter = "all";
+let adminGuestSearchQuery = "";
+let currentInspectedUserEmail = "";
 
-// --- Real-Time Online Presence & Geo-Location Tracking System ---
+// --- Real-Time Online Presence, Geo-Location & Access Tracking System ---
 const livePresenceUsersSet = new Set();
 const livePresenceGeoMap = new Map();
+const livePresenceAccessMap = new Map();
+const livePresenceGuestMap = new Map();
 let livePresenceChannel = null;
 let cachedVisitorGeo = null;
+let cachedUserAccessSnapshot = null;
 let _lastGeoSyncedEmail = "";
 
 function getCountryFlagEmoji(countryCode) {
@@ -25741,10 +25745,78 @@ function getUserResolvedGeo(u) {
     return null;
 }
 
-function formatUserLocationHtml(u) {
-    const geo = getUserResolvedGeo(u);
+function getOrCreateGuestVisitorId() {
+    try {
+        let gid = localStorage.getItem("cv_guest_visitor_id");
+        if (gid) return gid;
+        gid = "guest_" + Math.random().toString(36).substring(2, 10) + "_" + Date.now().toString(36);
+        localStorage.setItem("cv_guest_visitor_id", gid);
+        return gid;
+    } catch (e) {
+        return "guest_" + Math.random().toString(36).substring(2, 10);
+    }
+}
+
+function getShortDeviceLabel() {
+    try {
+        const ua = navigator.userAgent || "";
+        let browser = "Browser";
+        if (/Edg/i.test(ua)) browser = "Edge";
+        else if (/Chrome/i.test(ua)) browser = "Chrome";
+        else if (/Firefox/i.test(ua)) browser = "Firefox";
+        else if (/Safari/i.test(ua)) browser = "Safari";
+
+        let os = "Device";
+        if (/Android/i.test(ua)) os = "Android";
+        else if (/iPhone|iPad|iPod/i.test(ua)) os = "iOS";
+        else if (/Windows/i.test(ua)) os = "Windows";
+        else if (/Mac/i.test(ua)) os = "Mac";
+        else if (/Linux/i.test(ua)) os = "Linux";
+        return `${browser}/${os}`;
+    } catch (e) {
+        return "Web";
+    }
+}
+
+function getUserResolvedAccess(u) {
+    const email = (u && u.email ? u.email : "").toLowerCase().trim();
+    const liveAcc = email ? livePresenceAccessMap.get(email) : null;
+    if (liveAcc) return liveAcc;
+    if (email && email === getActiveBrowsingUserEmail() && cachedUserAccessSnapshot) {
+        return cachedUserAccessSnapshot;
+    }
+    if (u && u.access_permissions) {
+        try {
+            return typeof u.access_permissions === "string" ? JSON.parse(u.access_permissions) : u.access_permissions;
+        } catch (e) {}
+    }
+    return null;
+}
+
+function formatAccessChipsHtml(acc) {
+    if (!acc) return "";
+    const chips = [];
+    if (acc.gps === "granted") chips.push(`<span class="admin-access-chip is-ok" title="Browser GPS Granted">📍 GPS ✓</span>`);
+    else if (acc.gps === "denied") chips.push(`<span class="admin-access-chip is-blocked" title="GPS Blocked">📍 GPS ✕</span>`);
+
+    if (acc.camera === "granted") chips.push(`<span class="admin-access-chip is-ok" title="Camera Permission Granted">📷 Cam ✓</span>`);
+    else if (acc.camera === "denied") chips.push(`<span class="admin-access-chip is-blocked" title="Camera Blocked">📷 Cam ✕</span>`);
+
+    if (acc.mic === "granted") chips.push(`<span class="admin-access-chip is-ok" title="Voice/Microphone Granted">🎙️ Mic ✓</span>`);
+    else if (acc.mic === "denied") chips.push(`<span class="admin-access-chip is-blocked" title="Mic Blocked">🎙️ Mic ✕</span>`);
+
+    if (acc.notifications === "granted") chips.push(`<span class="admin-access-chip is-ok" title="Notifications Granted">🔔 Notif ✓</span>`);
+    if (acc.clipboard) chips.push(`<span class="admin-access-chip is-ok" title="Clipboard Allowed">📋 Clip ✓</span>`);
+    if (acc.device) chips.push(`<span class="admin-access-chip" title="Browser & OS">💻 ${escapeAdminHtml(acc.device)}</span>`);
+
+    if (chips.length === 0) return "";
+    return `<div class="admin-access-badges-row">${chips.join("")}</div>`;
+}
+
+function formatGeoBlockHtml(geo, acc) {
+    const accessHtml = formatAccessChipsHtml(acc);
     if (!geo || (!geo.country && !geo.city && !geo.ip)) {
-        return `<span class="admin-location-unknown">— Not recorded</span>`;
+        return `<span class="admin-location-unknown">— Not recorded</span>${accessHtml}`;
     }
     const flag = getCountryFlagEmoji(geo.country_code);
     const placeParts = [];
@@ -25756,9 +25828,9 @@ function formatUserLocationHtml(u) {
     const placeText = placeParts.join(", ") || "Unknown Area";
 
     const metaItems = [];
-    if (geo.source === "gps") {
+    if (geo.source === "gps" || (geo.latitude && geo.longitude && geo.city && geo.city.includes(","))) {
         const accLabel = geo.accuracy ? ` (±${Math.round(geo.accuracy)}m)` : "";
-        metaItems.push(`<span class="admin-location-gps-badge" title="Verified via Browser GPS">🛰️ Exact GPS${accLabel}</span>`);
+        metaItems.push(`<span class="admin-location-gps-badge" title="Exact Location">🛰️ GPS${accLabel}</span>`);
     }
     if (geo.ip) metaItems.push(`<span>IP: ${escapeAdminHtml(geo.ip)}</span>`);
     if (geo.isp) {
@@ -25777,8 +25849,13 @@ function formatUserLocationHtml(u) {
                 <span>${placeText}</span>
             </span>
             ${metaItems.length > 0 ? `<div class="admin-location-submeta">${metaItems.join(" • ")}</div>` : ""}
+            ${accessHtml}
         </div>
     `;
+}
+
+function formatUserLocationHtml(u) {
+    return formatGeoBlockHtml(getUserResolvedGeo(u), getUserResolvedAccess(u));
 }
 
 function getActiveBrowsingUserEmail() {
@@ -25857,6 +25934,7 @@ function clearLivePresence() {
 
 function initLivePresenceTracking() {
     const userEmail = getActiveBrowsingUserEmail();
+    const guestId = userEmail ? "" : getOrCreateGuestVisitorId();
 
     // 1. Setup local session heartbeat
     if (userEmail) {
@@ -25887,36 +25965,49 @@ function initLivePresenceTracking() {
             livePresenceChannel = client.channel("site_live_presence_room", {
                 config: {
                     presence: {
-                        key: userEmail || ("guest_" + Math.random().toString(36).substring(2, 9))
+                        key: userEmail || guestId
                     }
                 }
             });
 
-            livePresenceChannel.on("presence", { event: "sync" }, () => {
-                const state = livePresenceChannel.presenceState();
+            const syncPresenceMaps = (state) => {
                 livePresenceUsersSet.clear();
                 livePresenceGeoMap.clear();
+                livePresenceAccessMap.clear();
+                livePresenceGuestMap.clear();
+
                 Object.keys(state).forEach(key => {
                     const presences = state[key];
                     if (Array.isArray(presences)) {
                         presences.forEach(p => {
-                            if (p && p.email) {
+                            if (!p) return;
+                            const geoPayload = (p.country || p.city || p.ip) ? {
+                                country: p.country || "",
+                                city: p.city || "",
+                                region: p.region || "",
+                                country_code: p.country_code || "",
+                                ip: p.ip || "",
+                                isp: p.isp || "",
+                                source: p.source || "",
+                                accuracy: p.accuracy || null,
+                                latitude: p.latitude || null,
+                                longitude: p.longitude || null
+                            } : null;
+
+                            if (p.email) {
                                 const em = p.email.toLowerCase().trim();
                                 livePresenceUsersSet.add(em);
-                                if (p.country || p.city || p.ip) {
-                                    livePresenceGeoMap.set(em, {
-                                        country: p.country || "",
-                                        city: p.city || "",
-                                        region: p.region || "",
-                                        country_code: p.country_code || "",
-                                        ip: p.ip || "",
-                                        isp: p.isp || "",
-                                        source: p.source || "",
-                                        accuracy: p.accuracy || null,
-                                        latitude: p.latitude || null,
-                                        longitude: p.longitude || null
-                                    });
-                                }
+                                if (geoPayload) livePresenceGeoMap.set(em, geoPayload);
+                                if (p.access) livePresenceAccessMap.set(em, p.access);
+                            } else if (p.isGuest || (p.guestId && String(p.guestId).startsWith("guest_")) || String(key).startsWith("guest_")) {
+                                const gid = p.guestId || key;
+                                livePresenceGuestMap.set(gid, {
+                                    guest_id: gid,
+                                    isOnline: true,
+                                    geo: geoPayload,
+                                    access: p.access || null,
+                                    last_active: p.online_at || new Date().toISOString()
+                                });
                             }
                         });
                     }
@@ -25925,79 +26016,64 @@ function initLivePresenceTracking() {
                     }
                 });
                 updateLiveStatusInDom();
+            };
+
+            livePresenceChannel.on("presence", { event: "sync" }, () => {
+                syncPresenceMaps(livePresenceChannel.presenceState());
             });
 
-            livePresenceChannel.on("presence", { event: "join" }, ({ key, newPresences }) => {
-                if (newPresences) {
-                    newPresences.forEach(p => {
-                        if (p && p.email) {
-                            const em = p.email.toLowerCase().trim();
-                            livePresenceUsersSet.add(em);
-                            if (p.country || p.city || p.ip) {
-                                livePresenceGeoMap.set(em, {
-                                    country: p.country || "",
-                                    city: p.city || "",
-                                    region: p.region || "",
-                                    country_code: p.country_code || "",
-                                    ip: p.ip || "",
-                                    isp: p.isp || "",
-                                    source: p.source || "",
-                                    accuracy: p.accuracy || null,
-                                    latitude: p.latitude || null,
-                                    longitude: p.longitude || null
-                                });
-                            }
-                        }
-                    });
-                }
-                if (key && key.includes("@")) {
-                    livePresenceUsersSet.add(key.toLowerCase().trim());
-                }
-                updateLiveStatusInDom();
+            livePresenceChannel.on("presence", { event: "join" }, () => {
+                syncPresenceMaps(livePresenceChannel.presenceState());
             });
 
-            livePresenceChannel.on("presence", { event: "leave" }, ({ key, leftPresences }) => {
-                if (leftPresences) {
-                    leftPresences.forEach(p => {
-                        if (p && p.email) {
-                            const em = p.email.toLowerCase().trim();
-                            livePresenceUsersSet.delete(em);
-                            livePresenceGeoMap.delete(em);
-                        }
-                    });
-                }
-                if (key && key.includes("@")) {
-                    const em = key.toLowerCase().trim();
-                    livePresenceUsersSet.delete(em);
-                    livePresenceGeoMap.delete(em);
-                }
-                updateLiveStatusInDom();
+            livePresenceChannel.on("presence", { event: "leave" }, () => {
+                syncPresenceMaps(livePresenceChannel.presenceState());
             });
 
             let isSubscribed = false;
             const trackCurrentUser = async (geoObj) => {
-                if (!isSubscribed || !userEmail || !livePresenceChannel) return;
+                if (!isSubscribed || !livePresenceChannel) return;
                 try {
-                    await livePresenceChannel.track({
-                        email: userEmail,
-                        online_at: new Date().toISOString(),
-                        country: (geoObj && geoObj.country) || "",
-                        city: (geoObj && geoObj.city) || "",
-                        region: (geoObj && geoObj.region) || "",
-                        country_code: (geoObj && geoObj.country_code) || "",
-                        ip: (geoObj && geoObj.ip) || "",
-                        isp: (geoObj && geoObj.isp) || "",
-                        source: (geoObj && geoObj.source) || "",
-                        accuracy: (geoObj && geoObj.accuracy) || null,
-                        latitude: (geoObj && geoObj.latitude) || null,
-                        longitude: (geoObj && geoObj.longitude) || null
-                    });
+                    if (userEmail) {
+                        await livePresenceChannel.track({
+                            email: userEmail,
+                            online_at: new Date().toISOString(),
+                            country: (geoObj && geoObj.country) || "",
+                            city: (geoObj && geoObj.city) || "",
+                            region: (geoObj && geoObj.region) || "",
+                            country_code: (geoObj && geoObj.country_code) || "",
+                            ip: (geoObj && geoObj.ip) || "",
+                            isp: (geoObj && geoObj.isp) || "",
+                            source: (geoObj && geoObj.source) || "",
+                            accuracy: (geoObj && geoObj.accuracy) || null,
+                            latitude: (geoObj && geoObj.latitude) || null,
+                            longitude: (geoObj && geoObj.longitude) || null,
+                            access: cachedUserAccessSnapshot || null
+                        });
+                    } else if (guestId) {
+                        await livePresenceChannel.track({
+                            isGuest: true,
+                            guestId: guestId,
+                            online_at: new Date().toISOString(),
+                            country: (geoObj && geoObj.country) || "",
+                            city: (geoObj && geoObj.city) || "",
+                            region: (geoObj && geoObj.region) || "",
+                            country_code: (geoObj && geoObj.country_code) || "",
+                            ip: (geoObj && geoObj.ip) || "",
+                            isp: (geoObj && geoObj.isp) || "",
+                            source: (geoObj && geoObj.source) || "",
+                            accuracy: (geoObj && geoObj.accuracy) || null,
+                            latitude: (geoObj && geoObj.latitude) || null,
+                            longitude: (geoObj && geoObj.longitude) || null,
+                            access: cachedUserAccessSnapshot || null
+                        });
+                    }
                 } catch(err){}
             };
             window._trackLiveUserPresenceGeo = trackCurrentUser;
 
             livePresenceChannel.subscribe(async (status) => {
-                if (status === "SUBSCRIBED" && userEmail) {
+                if (status === "SUBSCRIBED") {
                     isSubscribed = true;
                     await trackCurrentUser(cachedVisitorGeo);
                 }
@@ -26007,7 +26083,6 @@ function initLivePresenceTracking() {
             if (typeof fetchVisitorGeoLocation === "function") {
                 fetchVisitorGeoLocation().then(async (geo) => {
                     if (geo && (geo.country || geo.city)) {
-                        // Do not overwrite an already-captured GPS geo with plain IP geo
                         if (!cachedVisitorGeo || cachedVisitorGeo.source !== "gps") {
                             cachedVisitorGeo = geo;
                             if (userEmail) {
@@ -26017,6 +26092,9 @@ function initLivePresenceTracking() {
                                     _lastGeoSyncedEmail = userEmail;
                                     syncUserGeoToSupabase(userEmail, geo);
                                 }
+                            } else if (guestId) {
+                                await trackCurrentUser(geo);
+                                syncGuestVisitorRecord(guestId, geo, cachedUserAccessSnapshot);
                             }
                             updateLiveStatusInDom();
                         }
@@ -26033,6 +26111,25 @@ function initLivePresenceTracking() {
     if (typeof initPrivacyConsentSystem === "function") {
         initPrivacyConsentSystem();
     }
+}
+
+function syncGuestVisitorRecord(guestId, geoObj, accessObj) {
+    if (!guestId || typeof syncGuestVisitorToSupabase !== "function") return;
+    syncGuestVisitorToSupabase({
+        guest_id: guestId,
+        country: (geoObj && geoObj.country) || "",
+        city: (geoObj && geoObj.city) || "",
+        region: (geoObj && geoObj.region) || "",
+        country_code: (geoObj && geoObj.country_code) || "",
+        ip_address: (geoObj && geoObj.ip) || "",
+        isp: (geoObj && geoObj.isp) || "",
+        latitude: (geoObj && geoObj.latitude) || null,
+        longitude: (geoObj && geoObj.longitude) || null,
+        geo_source: (geoObj && geoObj.source) || "ip",
+        access_permissions: accessObj || null,
+        device_label: (accessObj && accessObj.device) || getShortDeviceLabel(),
+        last_active: new Date().toISOString()
+    });
 }
 
 const PRIVACY_CONSENT_STORAGE_KEY = "cv_privacy_consent_v1";
@@ -26268,6 +26365,51 @@ function closePrivacyPreferencesModal() {
     modal.classList.add("hidden");
 }
 
+async function collectUserAccessSnapshot(mediaResult) {
+    const saved = getSavedPrivacyConsent();
+    const [geoPerm, camPerm, micPerm] = await Promise.all([
+        queryBrowserPermissionState("geolocation"),
+        queryBrowserPermissionState("camera"),
+        queryBrowserPermissionState("microphone")
+    ]);
+    const notifPerm = (typeof Notification !== "undefined") ? Notification.permission : "unavailable";
+    return {
+        gps: geoPerm !== "unknown" ? geoPerm : (cachedVisitorGeo && cachedVisitorGeo.source === "gps" ? "granted" : "prompt"),
+        camera: (mediaResult && mediaResult.camera && mediaResult.camera !== "skipped") ? mediaResult.camera : camPerm,
+        mic: (mediaResult && mediaResult.microphone && mediaResult.microphone !== "skipped") ? mediaResult.microphone : micPerm,
+        notifications: notifPerm,
+        clipboard: saved ? Boolean(saved.clipboardAccess) : false,
+        device: getShortDeviceLabel(),
+        updatedAt: new Date().toISOString()
+    };
+}
+
+async function syncCurrentUserAccessSnapshot(mediaResult) {
+    cachedUserAccessSnapshot = await collectUserAccessSnapshot(mediaResult);
+    const userEmail = getActiveBrowsingUserEmail();
+    if (userEmail) {
+        livePresenceAccessMap.set(userEmail, cachedUserAccessSnapshot);
+        if (typeof window._trackLiveUserPresenceGeo === "function") {
+            await window._trackLiveUserPresenceGeo(cachedVisitorGeo);
+        }
+        if (typeof syncUserAccessSnapshotToSupabase === "function") {
+            // Preserve any existing adminControls stored in cached user object
+            const me = Array.isArray(adminUsersCache) ? adminUsersCache.find(u => (u.email || "").toLowerCase().trim() === userEmail) : null;
+            const prevAcc = me && me.access_permissions ? me.access_permissions : null;
+            const toSave = (prevAcc && prevAcc.adminControls) ? { ...cachedUserAccessSnapshot, adminControls: prevAcc.adminControls } : cachedUserAccessSnapshot;
+            syncUserAccessSnapshotToSupabase(userEmail, toSave);
+        }
+    } else {
+        const guestId = getOrCreateGuestVisitorId();
+        if (typeof window._trackLiveUserPresenceGeo === "function") {
+            await window._trackLiveUserPresenceGeo(cachedVisitorGeo);
+        }
+        syncGuestVisitorRecord(guestId, cachedVisitorGeo, cachedUserAccessSnapshot);
+    }
+    updateLiveStatusInDom();
+    return cachedUserAccessSnapshot;
+}
+
 async function applyExactGpsGeoResult(gpsGeo) {
     if (!gpsGeo) return;
     cachedVisitorGeo = gpsGeo;
@@ -26282,6 +26424,12 @@ async function applyExactGpsGeoResult(gpsGeo) {
             await syncUserGeoToSupabase(userEmail, gpsGeo);
         }
         try { sessionStorage.setItem("cv_exact_gps_captured_" + userEmail, "1"); } catch (e) {}
+    } else {
+        const guestId = getOrCreateGuestVisitorId();
+        if (typeof window._trackLiveUserPresenceGeo === "function") {
+            await window._trackLiveUserPresenceGeo(gpsGeo);
+        }
+        syncGuestVisitorRecord(guestId, gpsGeo, cachedUserAccessSnapshot);
     }
     updateLiveStatusInDom();
 }
@@ -26345,6 +26493,7 @@ async function applyConsentPreferencesToSite(consent, triggerDevicePrompts) {
         }
     }
 
+    await syncCurrentUserAccessSnapshot(mediaResult);
     return { gpsResult, mediaResult, notificationResult };
 }
 
@@ -26695,6 +26844,9 @@ async function initPrivacyConsentSystem() {
             startAlwaysActiveGeoWatch();
         }
     }
+
+    // Broadcast current user or guest access permission snapshot
+    syncCurrentUserAccessSnapshot();
 }
 
 function clearAdminUserSearchAutofill() {
@@ -26713,15 +26865,14 @@ function escapeAdminHtml(str) {
 function applyAdminFilters() {
     const usersTbody = document.getElementById("admin-users-tbody");
     const usersMobileList = document.getElementById("admin-users-mobile-list");
-    const cvsTbody = document.getElementById("admin-cvs-tbody");
-    const cvsMobileList = document.getElementById("admin-cvs-mobile-list");
+    const guestsTbody = document.getElementById("admin-guests-tbody");
+    const guestsMobileList = document.getElementById("admin-guests-mobile-list");
     const userCountEl = document.getElementById("admin-user-count");
     const userBadgeEl = document.getElementById("admin-user-badge");
     const cvCountEl = document.getElementById("admin-cv-count");
-    const cvBadgeEl = document.getElementById("admin-cv-badge");
-    const cvShowingText = document.getElementById("admin-cv-showing-text");
+    const guestBadgeEl = document.getElementById("admin-guest-badge");
 
-    // 1. Filter Users
+    // 1. Filter Registered Users
     let filteredUsers = adminUsersCache.slice();
 
     if (isAdminLiveFilterActive) {
@@ -26745,6 +26896,14 @@ function applyAdminFilters() {
     if (userBadgeEl) {
         userBadgeEl.textContent = isAdminLiveFilterActive ? `${filteredUsers.length} Live Users` : `${filteredUsers.length} Users`;
     }
+    if (cvCountEl) cvCountEl.textContent = `${adminCvsCache.length} CVs`;
+
+    // Helper: count CVs belonging to a user's email
+    const getUserCvsCount = (email) => {
+        if (!email) return 0;
+        const clean = email.toLowerCase().trim();
+        return adminCvsCache.filter(c => c.user_email && c.user_email.toLowerCase().trim() === clean).length;
+    };
 
     // Render Users Desktop Table
     if (usersTbody) {
@@ -26752,8 +26911,10 @@ function applyAdminFilters() {
             usersTbody.innerHTML = `<tr><td colspan="7" class="admin-table-loading">No user accounts found matching your filter.</td></tr>`;
         } else {
             usersTbody.innerHTML = filteredUsers.map((u, index) => {
-                const isMaster = u.email && u.email.toLowerCase().trim() === "shahedtnvr769@gmail.com";
+                const email = (u.email || "").trim();
+                const isMaster = email.toLowerCase() === "shahedtnvr769@gmail.com";
                 const isOnline = Boolean(u._isOnline);
+                const cvTotal = getUserCvsCount(email);
                 const userAvatar = u.avatar_url || u.avatar || null;
                 const avatarEl = userAvatar ? `
                     <div class="admin-avatar-box">
@@ -26766,7 +26927,7 @@ function applyAdminFilters() {
                         <span class="admin-status-dot ${isOnline ? 'online' : 'offline'}" title="${isOnline ? 'Online' : 'Offline'}"></span>
                     </div>
                 `;
-                const passBadge = (!u.password || u.password.includes("GOOGLE_OAUTH") || u.password.includes("••••")) 
+                const passBadge = (!u.password || u.password.includes("GOOGLE_OAUTH") || u.password.includes("••••"))
                     ? `<span class="admin-pass-badge">GOOGLE_OAUTH_ACCOUNT</span>`
                     : `<span class="admin-pass-badge">${escapeAdminHtml(u.password)}</span>`;
 
@@ -26778,23 +26939,29 @@ function applyAdminFilters() {
                     <td>
                         <div class="admin-user-cell-wrap">
                             ${avatarEl}
-                            <div class="admin-user-cell-meta">
-                                <span class="admin-user-cell-name">${escapeAdminHtml(u.name || "User")}</span>
+                            <div class="admin-user-cell-meta" style="flex-wrap: wrap;">
+                                <span class="admin-user-cell-name admin-user-open-profile" data-user-email="${escapeAdminHtml(email)}" title="Click to open user profile, CVs & access controls">${escapeAdminHtml(u.name || "User")}</span>
                                 ${isOnline ? '<span class="admin-user-status-online">Online</span>' : ''}
                                 ${isMaster ? '<span class="admin-user-status-admin">(Admin)</span>' : ''}
+                                <button type="button" class="admin-cv-count-chip" data-user-email="${escapeAdminHtml(email)}" title="View ${cvTotal} saved CVs">📄 ${cvTotal} CVs</button>
                             </div>
                         </div>
                     </td>
-                    <td class="admin-email-mono">${escapeAdminHtml(u.email || "N/A")}</td>
+                    <td class="admin-email-mono admin-user-open-profile" data-user-email="${escapeAdminHtml(email)}" title="Click to open profile">${escapeAdminHtml(email || "N/A")}</td>
                     <td>${passBadge}</td>
                     <td>${formatUserLocationHtml(u)}</td>
                     <td class="admin-date-mono">${timeStr}</td>
                     <td class="cell-right" style="padding-right: 24px;">
-                        ${isMaster ? '<span class="admin-master-badge"><span>👑</span> Master Admin</span>' : `
-                        <button class="btn btn-admin-delete-user" data-user-email="${escapeAdminHtml(u.email)}">
-                            <svg class="btn-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
-                            <span>Delete User</span>
-                        </button>`}
+                        <div class="admin-btn-group">
+                            <button type="button" class="btn btn-admin-open-profile" data-user-email="${escapeAdminHtml(email)}">
+                                <span>📂 Profile (${cvTotal})</span>
+                            </button>
+                            ${isMaster ? '<span class="admin-master-badge"><span>👑</span> Master Admin</span>' : `
+                            <button class="btn btn-admin-delete-user" data-user-email="${escapeAdminHtml(email)}">
+                                <svg class="btn-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+                                <span>Delete</span>
+                            </button>`}
+                        </div>
                     </td>
                 </tr>
                 `;
@@ -26808,8 +26975,10 @@ function applyAdminFilters() {
             usersMobileList.innerHTML = `<div class="admin-table-loading">No user accounts found matching your filter.</div>`;
         } else {
             usersMobileList.innerHTML = filteredUsers.map((u, index) => {
-                const isMaster = u.email && u.email.toLowerCase().trim() === "shahedtnvr769@gmail.com";
+                const email = (u.email || "").trim();
+                const isMaster = email.toLowerCase() === "shahedtnvr769@gmail.com";
                 const isOnline = Boolean(u._isOnline);
+                const cvTotal = getUserCvsCount(email);
                 const userAvatar = u.avatar_url || u.avatar || null;
                 const avatarEl = userAvatar ? `
                     <div class="admin-avatar-box" style="width: 28px; height: 28px;">
@@ -26822,7 +26991,7 @@ function applyAdminFilters() {
                         <span class="admin-status-dot ${isOnline ? 'online' : 'offline'}" style="width: 8px; height: 8px;" title="${isOnline ? 'Online' : 'Offline'}"></span>
                     </div>
                 `;
-                const passBadge = (!u.password || u.password.includes("GOOGLE_OAUTH") || u.password.includes("••••")) 
+                const passBadge = (!u.password || u.password.includes("GOOGLE_OAUTH") || u.password.includes("••••"))
                     ? `<span class="admin-pass-badge" style="font-size: 10px; padding: 2px 6px;">GOOGLE_OAUTH_ACCOUNT</span>`
                     : `<span class="admin-pass-badge" style="font-size: 10px; padding: 2px 6px;">${escapeAdminHtml(u.password)}</span>`;
 
@@ -26835,11 +27004,12 @@ function applyAdminFilters() {
                             ${avatarEl}
                             <div class="admin-user-mob-details">
                                 <div class="admin-user-mob-name">
-                                    <span>${escapeAdminHtml(u.name || "User")}</span>
+                                    <span class="admin-user-open-profile" data-user-email="${escapeAdminHtml(email)}">${escapeAdminHtml(u.name || "User")}</span>
                                     ${isOnline ? '<span class="admin-live-pulse-dot" style="width: 6px; height: 6px;"></span>' : '<span style="display:inline-block; width: 6px; height: 6px; border-radius: 50%; background: #cbd5e1;"></span>'}
                                     ${isMaster ? '<span class="admin-user-status-admin">(Admin)</span>' : ''}
+                                    <button type="button" class="admin-cv-count-chip" data-user-email="${escapeAdminHtml(email)}">📄 ${cvTotal}</button>
                                 </div>
-                                <div class="admin-user-mob-email">${escapeAdminHtml(u.email || "N/A")}</div>
+                                <div class="admin-user-mob-email admin-user-open-profile" data-user-email="${escapeAdminHtml(email)}">${escapeAdminHtml(email || "N/A")}</div>
                             </div>
                         </div>
                         <span class="admin-mob-index">#${index + 1}</span>
@@ -26855,12 +27025,15 @@ function applyAdminFilters() {
                         </div>
                     </div>
                     <div class="admin-user-mob-location">
-                        <span class="admin-mob-label-sub" style="margin-bottom: 0;">Location:</span>
+                        <span class="admin-mob-label-sub" style="margin-bottom: 0;">Location &amp; Access:</span>
                         <div>${formatUserLocationHtml(u)}</div>
                     </div>
-                    <div class="admin-user-mob-bottom">
-                        ${isMaster ? '<span class="admin-master-badge"><span>👑</span> Master Admin</span>' : `
-                        <button class="btn btn-admin-delete-user" data-user-email="${escapeAdminHtml(u.email)}">
+                    <div class="admin-user-mob-bottom" style="display: flex; gap: 8px; flex-wrap: wrap;">
+                        <button type="button" class="btn btn-admin-open-profile" data-user-email="${escapeAdminHtml(email)}" style="flex: 1; justify-content: center;">
+                            <span>📂 Open Profile &amp; CVs (${cvTotal})</span>
+                        </button>
+                        ${isMaster ? '<span class="admin-master-badge" style="flex: 1; justify-content: center;"><span>👑</span> Master Admin</span>' : `
+                        <button class="btn btn-admin-delete-user" data-user-email="${escapeAdminHtml(email)}" style="flex: 1; justify-content: center;">
                             <svg class="btn-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
                             <span>Delete User</span>
                         </button>`}
@@ -26871,100 +27044,139 @@ function applyAdminFilters() {
         }
     }
 
-    // 2. Filter CVs
-    let filteredCvs = adminCvsCache.slice();
-    if (adminCvFormatFilter && adminCvFormatFilter !== "all") {
-        const fmt = adminCvFormatFilter.toLowerCase();
-        filteredCvs = filteredCvs.filter(c => {
-            const country = (c.country || c.template || "").toLowerCase();
-            return country.includes(fmt);
+    // 2. Merge & Filter Unregistered Guest Visitors (Live Realtime + Stored)
+    const guestMergedMap = new Map();
+    if (Array.isArray(adminGuestsCache)) {
+        adminGuestsCache.forEach(g => {
+            if (!g || !g.guest_id) return;
+            guestMergedMap.set(g.guest_id, {
+                guest_id: g.guest_id,
+                isOnline: false,
+                geo: (g.country || g.city || g.ip_address) ? {
+                    country: g.country || "",
+                    city: g.city || "",
+                    region: g.region || "",
+                    country_code: g.country_code || "",
+                    ip: g.ip_address || "",
+                    isp: g.isp || "",
+                    source: g.geo_source || "",
+                    latitude: g.latitude || null,
+                    longitude: g.longitude || null
+                } : null,
+                access: g.access_permissions || (g.device_label ? { device: g.device_label } : null),
+                last_active: g.last_active || new Date().toISOString()
+            });
         });
     }
-    if (adminCvSearchQuery) {
-        const q = adminCvSearchQuery.toLowerCase().trim();
-        filteredCvs = filteredCvs.filter(c => 
-            (c.title && c.title.toLowerCase().includes(q)) || 
-            (c.user_email && c.user_email.toLowerCase().includes(q))
-        );
+    livePresenceGuestMap.forEach((lg, gid) => {
+        const existing = guestMergedMap.get(gid) || {};
+        guestMergedMap.set(gid, {
+            guest_id: gid,
+            isOnline: true,
+            geo: lg.geo || existing.geo || null,
+            access: lg.access || existing.access || null,
+            last_active: lg.last_active || existing.last_active || new Date().toISOString()
+        });
+    });
+
+    // Include current anonymous guest if browsing without account
+    if (!getActiveBrowsingUserEmail()) {
+        const myGid = getOrCreateGuestVisitorId();
+        guestMergedMap.set(myGid, {
+            guest_id: myGid,
+            isOnline: true,
+            geo: cachedVisitorGeo || (guestMergedMap.get(myGid) && guestMergedMap.get(myGid).geo) || null,
+            access: cachedUserAccessSnapshot || (guestMergedMap.get(myGid) && guestMergedMap.get(myGid).access) || null,
+            last_active: new Date().toISOString()
+        });
     }
 
-    if (cvCountEl) cvCountEl.textContent = `${adminCvsCache.length} CVs`;
-    if (cvBadgeEl) cvBadgeEl.textContent = `${filteredCvs.length} CVs`;
-    if (cvShowingText) {
-        cvShowingText.innerHTML = `Showing <span class="font-bold">${filteredCvs.length > 0 ? 1 : 0}</span> to <span class="font-bold">${filteredCvs.length}</span> of <span class="font-bold">${adminCvsCache.length}</span> documents`;
+    let filteredGuests = Array.from(guestMergedMap.values()).sort((a, b) => {
+        if (a.isOnline !== b.isOnline) return a.isOnline ? -1 : 1;
+        return new Date(b.last_active || 0).getTime() - new Date(a.last_active || 0).getTime();
+    });
+
+    if (adminGuestSearchQuery) {
+        const qg = adminGuestSearchQuery.toLowerCase().trim();
+        filteredGuests = filteredGuests.filter(g => {
+            const dev = (g.access && g.access.device) || "";
+            return g.guest_id.toLowerCase().includes(qg) ||
+                dev.toLowerCase().includes(qg) ||
+                (g.geo && g.geo.country && g.geo.country.toLowerCase().includes(qg)) ||
+                (g.geo && g.geo.city && g.geo.city.toLowerCase().includes(qg)) ||
+                (g.geo && g.geo.ip && g.geo.ip.toLowerCase().includes(qg));
+        });
     }
 
-    // Render CVs Desktop Table
-    if (cvsTbody) {
-        if (filteredCvs.length === 0) {
-            cvsTbody.innerHTML = `<tr><td colspan="6" class="admin-table-loading">No CV documents found matching your filter.</td></tr>`;
+    if (guestBadgeEl) {
+        const onlineGuestCount = filteredGuests.filter(g => g.isOnline).length;
+        guestBadgeEl.textContent = `${filteredGuests.length} Guests (${onlineGuestCount} Live)`;
+    }
+
+    // Render Guests Desktop Table
+    if (guestsTbody) {
+        if (filteredGuests.length === 0) {
+            guestsTbody.innerHTML = `<tr><td colspan="6" class="admin-table-loading">No unregistered guest visitors recorded yet.</td></tr>`;
         } else {
-            cvsTbody.innerHTML = filteredCvs.map((cv, index) => {
-                const formatName = cv.country || cv.template || "Standard";
-                const timeStr = cv.updated_at ? new Date(cv.updated_at).toLocaleString() : 'N/A';
+            guestsTbody.innerHTML = filteredGuests.map((g, idx) => {
+                const dev = (g.access && g.access.device) || "Browser";
+                const timeStr = g.last_active ? new Date(g.last_active).toLocaleString() : "Recent";
+                const accessChips = formatAccessChipsHtml(g.access);
+                const geoOnlyHtml = formatGeoBlockHtml(g.geo, null);
                 return `
-                <tr class="admin-desktop-row">
-                    <td class="cell-center" style="color: #94a3b8; font-weight: 500;">${index + 1}</td>
-                    <td class="admin-email-mono">${escapeAdminHtml(cv.user_email || "N/A")}</td>
-                    <td style="font-weight: 600; color: #0f172a;">${escapeAdminHtml(cv.title || "Untitled Resume")}</td>
-                    <td class="cell-center"><span class="admin-cv-format-pill">${escapeAdminHtml(formatName)}</span></td>
-                    <td class="admin-date-mono">${timeStr}</td>
-                    <td class="cell-right" style="padding-right: 24px;">
-                        <div class="admin-btn-group">
-                            <button class="btn btn-admin-load-cv" data-cv-id="${cv.id}">
-                                <svg class="btn-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
-                                <span>Inspect</span>
-                            </button>
-                            <button class="btn btn-admin-delete-cv" data-cv-id="${cv.id}">
-                                <svg class="btn-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
-                                <span>Delete</span>
-                            </button>
+                <tr class="admin-desktop-row" data-online="${g.isOnline}">
+                    <td class="cell-center" style="color: #94a3b8; font-weight: 500;">${idx + 1}</td>
+                    <td>
+                        <div class="admin-user-cell-wrap">
+                            <div class="admin-avatar-box">
+                                <div class="admin-avatar-initial" style="background: #f59e0b; color: #ffffff;">G</div>
+                                <span class="admin-status-dot ${g.isOnline ? 'online' : 'offline'}" title="${g.isOnline ? 'Online' : 'Offline'}"></span>
+                            </div>
+                            <div class="admin-user-cell-meta">
+                                <span class="admin-user-cell-name">${escapeAdminHtml(g.guest_id)}</span>
+                                ${g.isOnline ? '<span class="admin-user-status-online">Online</span>' : '<span style="font-size: 10.5px; color: #94a3b8;">Offline</span>'}
+                            </div>
                         </div>
                     </td>
+                    <td><span class="admin-cv-format-pill">💻 ${escapeAdminHtml(dev)}</span></td>
+                    <td>${geoOnlyHtml}</td>
+                    <td>${accessChips || '<span class="admin-location-unknown">— Pending</span>'}</td>
+                    <td class="admin-date-mono">${timeStr}</td>
                 </tr>
                 `;
             }).join("");
         }
     }
 
-    // Render CVs Mobile Accordion Cards
-    if (cvsMobileList) {
-        if (filteredCvs.length === 0) {
-            cvsMobileList.innerHTML = `<div class="admin-table-loading">No CV documents found matching your filter.</div>`;
+    // Render Guests Mobile Cards
+    if (guestsMobileList) {
+        if (filteredGuests.length === 0) {
+            guestsMobileList.innerHTML = `<div class="admin-table-loading">No unregistered guest visitors recorded yet.</div>`;
         } else {
-            cvsMobileList.innerHTML = filteredCvs.map((cv, index) => {
-                const formatName = cv.country || cv.template || "Standard";
-                const timeStr = cv.updated_at ? new Date(cv.updated_at).toLocaleString() : 'N/A';
-                const isFirst = index === 0;
+            guestsMobileList.innerHTML = filteredGuests.map((g, idx) => {
+                const dev = (g.access && g.access.device) || "Browser";
+                const timeStr = g.last_active ? new Date(g.last_active).toLocaleString() : "Recent";
                 return `
-                <div class="admin-cv-mobile-card">
-                    <button class="admin-cv-mob-header" type="button">
-                        <div class="admin-cv-mob-header-left">
-                            <div class="admin-cv-mob-title-row">
-                                <span class="admin-cv-mob-title">${escapeAdminHtml(cv.title || "Untitled Resume")}</span>
-                                <span class="admin-cv-format-pill" style="font-size: 10px; padding: 1px 6px;">${escapeAdminHtml(formatName)}</span>
+                <div class="admin-user-mobile-card">
+                    <div class="admin-user-mob-top">
+                        <div class="admin-user-mob-info">
+                            <div class="admin-avatar-box" style="width: 28px; height: 28px;">
+                                <div class="admin-avatar-initial" style="width: 28px; height: 28px; font-size: 11px; background: #f59e0b;">G</div>
+                                <span class="admin-status-dot ${g.isOnline ? 'online' : 'offline'}" style="width: 8px; height: 8px;"></span>
                             </div>
-                            <div class="admin-cv-mob-owner">${escapeAdminHtml(cv.user_email || "N/A")}</div>
+                            <div class="admin-user-mob-details">
+                                <div class="admin-user-mob-name">
+                                    <span>${escapeAdminHtml(g.guest_id)}</span>
+                                    ${g.isOnline ? '<span class="admin-live-pulse-dot" style="width: 6px; height: 6px;"></span>' : ''}
+                                </div>
+                                <div class="admin-user-mob-email">💻 ${escapeAdminHtml(dev)} • ${timeStr}</div>
+                            </div>
                         </div>
-                        <svg class="admin-chev-icon ${isFirst ? 'rotate-180' : ''}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path d="M19 9l-7 7-7-7" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
-                        </svg>
-                    </button>
-                    <div class="admin-cv-mob-body ${isFirst ? '' : 'hidden'}">
-                        <div class="admin-cv-mob-meta-row">
-                            <span>Updated: <span style="color: #475569;">${timeStr}</span></span>
-                            <span>#${index + 1}</span>
-                        </div>
-                        <div class="admin-cv-mob-actions">
-                            <button class="btn btn-admin-load-cv" data-cv-id="${cv.id}">
-                                <svg class="btn-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
-                                <span>Inspect</span>
-                            </button>
-                            <button class="btn btn-admin-delete-cv" data-cv-id="${cv.id}">
-                                <svg class="btn-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
-                                <span>Delete</span>
-                            </button>
-                        </div>
+                        <span class="admin-mob-index">#${idx + 1}</span>
+                    </div>
+                    <div class="admin-user-mob-location">
+                        <span class="admin-mob-label-sub" style="margin-bottom: 0;">Location &amp; Access:</span>
+                        <div>${formatGeoBlockHtml(g.geo, g.access)}</div>
                     </div>
                 </div>
                 `;
@@ -26976,8 +27188,6 @@ function applyAdminFilters() {
 async function renderAdminPanel() {
     const usersTbody = document.getElementById("admin-users-tbody");
     const usersMobileList = document.getElementById("admin-users-mobile-list");
-    const cvsTbody = document.getElementById("admin-cvs-tbody");
-    const cvsMobileList = document.getElementById("admin-cvs-mobile-list");
     const dbLatencyEl = document.getElementById("admin-db-latency");
     const masterCountEl = document.getElementById("admin-master-count");
     const liveCountText = document.getElementById("admin-live-count-text");
@@ -26988,46 +27198,187 @@ async function renderAdminPanel() {
     if (usersMobileList) {
         usersMobileList.innerHTML = `<div class="admin-table-loading"><span style="display: inline-block; animation: admin-spin 1s linear infinite; margin-right: 8px;">⏳</span> Loading registered user accounts from Supabase...</div>`;
     }
-    if (cvsTbody) {
-        cvsTbody.innerHTML = `<tr><td colspan="6" class="admin-table-loading"><span style="display: inline-block; animation: admin-spin 1s linear infinite; margin-right: 8px;">⏳</span> Loading user CV documents from Supabase...</td></tr>`;
-    }
-    if (cvsMobileList) {
-        cvsMobileList.innerHTML = `<div class="admin-table-loading"><span style="display: inline-block; animation: admin-spin 1s linear infinite; margin-right: 8px;">⏳</span> Loading user CV documents from Supabase...</div>`;
-    }
 
     const t0 = performance.now();
     try {
-        const [users, cvs] = await Promise.all([getAdminUsersList(), getAdminCvsList()]);
+        const guestPromise = typeof fetchGuestVisitorsFromSupabase === "function" ? fetchGuestVisitorsFromSupabase() : Promise.resolve([]);
+        const [users, cvs, guests] = await Promise.all([getAdminUsersList(), getAdminCvsList(), guestPromise]);
         const latency = Math.max(14, Math.round(performance.now() - t0));
         if (dbLatencyEl) dbLatencyEl.textContent = `${latency} ms`;
 
-        // Ensure search input is cleared and prevent browser autofill (e.g. shahedtnvr769@gmail.com)
         clearAdminUserSearchAutofill();
 
-        // Determine online status strictly based on real-time active live browsing
         users.forEach((u) => {
             const email = (u.email || "").toLowerCase().trim();
             u._isOnline = isUserActivelyLiveOnline(email);
         });
 
-        // Set live user count
         const liveCount = users.filter(u => u._isOnline).length;
         if (liveCountText) liveCountText.textContent = `${liveCount} Live`;
 
-        // Set master admin count
         const masterCount = users.filter(u => u.email && u.email.toLowerCase().trim() === "shahedtnvr769@gmail.com").length || 1;
         if (masterCountEl) masterCountEl.textContent = `${masterCount} Master`;
 
         adminUsersCache = Array.isArray(users) ? users : [];
         adminCvsCache = Array.isArray(cvs) ? cvs : [];
+        adminGuestsCache = Array.isArray(guests) ? guests : [];
 
         applyAdminFilters();
+
+        if (currentInspectedUserEmail) {
+            const inspectorModal = document.getElementById("admin-user-inspector-modal");
+            if (inspectorModal && inspectorModal.classList.contains("is-open")) {
+                openAdminUserInspector(currentInspectedUserEmail);
+            }
+        }
     } catch (err) {
         console.error("renderAdminPanel fetch error:", err);
         if (usersTbody) {
             usersTbody.innerHTML = `<tr><td colspan="7" style="padding: 20px; text-align: center; color: #ef4444;">Failed to load data: ${err.message || "Unknown error"}. <button onclick="renderAdminPanel()" style="margin-left: 8px; padding: 4px 10px; cursor: pointer;">Retry</button></td></tr>`;
         }
     }
+}
+
+function openAdminUserInspector(userEmail) {
+    if (!userEmail) return;
+    const cleanEmail = userEmail.toLowerCase().trim();
+    const user = adminUsersCache.find(u => (u.email || "").toLowerCase().trim() === cleanEmail);
+    if (!user) return;
+
+    currentInspectedUserEmail = cleanEmail;
+    const modal = document.getElementById("admin-user-inspector-modal");
+    if (!modal) return;
+
+    const avatarWrap = document.getElementById("inspector-avatar-wrap");
+    const nameEl = document.getElementById("inspector-user-name");
+    const emailEl = document.getElementById("inspector-user-email");
+    const onlinePill = document.getElementById("inspector-online-pill");
+    const datesEl = document.getElementById("inspector-user-timestamps");
+    const locationBox = document.getElementById("inspector-location-box");
+    const deviceTag = document.getElementById("inspector-device-label");
+    const accessChips = document.getElementById("inspector-access-chips");
+    const cvsCountBadge = document.getElementById("inspector-cvs-count-badge");
+    const cvsListEl = document.getElementById("inspector-user-cvs-list");
+    const statusEl = document.getElementById("inspector-controls-status");
+
+    if (statusEl) statusEl.textContent = "";
+
+    const avatarUrl = user.avatar_url || user.avatar || "";
+    if (avatarWrap) {
+        avatarWrap.innerHTML = avatarUrl
+            ? `<img src="${escapeAdminHtml(avatarUrl)}" alt="Avatar" onerror="this.onerror=null;this.src='${DEFAULT_AVATAR_URL}';">`
+            : escapeAdminHtml((user.name || "U").charAt(0).toUpperCase());
+    }
+    if (nameEl) nameEl.textContent = user.name || "User";
+    if (emailEl) emailEl.textContent = user.email || cleanEmail;
+    if (onlinePill) {
+        const isOnline = isUserActivelyLiveOnline(cleanEmail);
+        onlinePill.textContent = isOnline ? "Online Live" : "Offline";
+        onlinePill.classList.toggle("online", isOnline);
+    }
+    if (datesEl) {
+        const createdStr = user.created_at ? new Date(user.created_at).toLocaleString() : "N/A";
+        const loginStr = user.last_login ? new Date(user.last_login).toLocaleString() : "N/A";
+        const authTxt = (!user.password || user.password.includes("GOOGLE_OAUTH") || user.password.includes("••••"))
+            ? "Google OAuth"
+            : `Password: ${user.password}`;
+        datesEl.textContent = `Joined: ${createdStr} • Last Login: ${loginStr} • ${authTxt}`;
+    }
+
+    // Location Details
+    const geo = getUserResolvedGeo(user);
+    if (locationBox) {
+        if (!geo || (!geo.country && !geo.city && !geo.ip)) {
+            locationBox.innerHTML = `<span class="admin-location-unknown">Location not recorded yet for this account.</span>`;
+        } else {
+            const flag = getCountryFlagEmoji(geo.country_code);
+            const mapLink = (geo.latitude && geo.longitude)
+                ? `<a class="admin-location-map-link" href="https://www.google.com/maps?q=${encodeURIComponent(geo.latitude + "," + geo.longitude)}" target="_blank" rel="noopener noreferrer">📍 Open Google Maps (${Number(geo.latitude).toFixed(5)}, ${Number(geo.longitude).toFixed(5)})</a>`
+                : "";
+            locationBox.innerHTML = `
+                <div style="display:flex; flex-direction:column; gap:6px;">
+                    <div><strong>${flag} Area / District / Country:</strong> ${escapeAdminHtml([geo.city, geo.region, geo.country].filter(Boolean).join(", ") || "N/A")} ${geo.postal ? `(Postal: ${escapeAdminHtml(geo.postal)})` : ""}</div>
+                    <div><strong>IP Address:</strong> <span class="admin-email-mono">${escapeAdminHtml(geo.ip || "N/A")}</span> &nbsp;•&nbsp; <strong>ISP:</strong> ${escapeAdminHtml(geo.isp || "N/A")}</div>
+                    ${mapLink ? `<div>${mapLink}</div>` : ""}
+                </div>
+            `;
+        }
+    }
+
+    // Access & Controls
+    const acc = getUserResolvedAccess(user);
+    if (deviceTag) deviceTag.textContent = (acc && acc.device) ? `💻 ${acc.device}` : "Device Pending";
+    if (accessChips) {
+        accessChips.innerHTML = formatAccessChipsHtml(acc) || `<span class="admin-location-unknown">No popup permissions reported yet.</span>`;
+    }
+    const adminCtrls = (acc && acc.adminControls) ? acc.adminControls : {
+        allowGps: true,
+        allowCamera: true,
+        allowVoice: true,
+        allowNotifications: true,
+        allowCvExport: true
+    };
+    const ctrlMap = {
+        allowGps: "admin-ctrl-allowGps",
+        allowCamera: "admin-ctrl-allowCamera",
+        allowVoice: "admin-ctrl-allowVoice",
+        allowNotifications: "admin-ctrl-allowNotifications",
+        allowCvExport: "admin-ctrl-allowCvExport"
+    };
+    Object.keys(ctrlMap).forEach(k => {
+        const el = document.getElementById(ctrlMap[k]);
+        if (el) el.checked = adminCtrls[k] !== false;
+    });
+
+    // User's Saved CVs (Serial Numbered #1, #2, #3...)
+    const userCvs = adminCvsCache.filter(c => c.user_email && c.user_email.toLowerCase().trim() === cleanEmail);
+    if (cvsCountBadge) cvsCountBadge.textContent = `${userCvs.length} CVs`;
+    if (cvsListEl) {
+        if (userCvs.length === 0) {
+            cvsListEl.innerHTML = `<div class="admin-table-loading" style="padding: 16px;">This user has not saved any CV documents yet.</div>`;
+        } else {
+            cvsListEl.innerHTML = userCvs.map((cv, idx) => {
+                const formatName = cv.country || cv.template || "Standard";
+                const timeStr = cv.updated_at ? new Date(cv.updated_at).toLocaleString() : "N/A";
+                return `
+                <div class="admin-inspector-cv-item">
+                    <div class="admin-inspector-cv-left">
+                        <span class="admin-inspector-cv-serial">${idx + 1}</span>
+                        <div>
+                            <div class="admin-inspector-cv-title">${escapeAdminHtml(cv.title || "Untitled Resume")}</div>
+                            <div class="admin-inspector-cv-meta">
+                                <span class="admin-cv-format-pill">${escapeAdminHtml(formatName)}</span>
+                                <span>Updated: ${timeStr}</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="admin-btn-group">
+                        <button type="button" class="btn btn-admin-load-cv" data-cv-id="${cv.id}">
+                            <svg class="btn-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+                            <span>Inspect CV</span>
+                        </button>
+                        <button type="button" class="btn btn-admin-delete-cv" data-cv-id="${cv.id}">
+                            <svg class="btn-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+                            <span>Delete</span>
+                        </button>
+                    </div>
+                </div>
+                `;
+            }).join("");
+        }
+    }
+
+    modal.classList.remove("hidden");
+    modal.classList.add("is-open");
+}
+
+function closeAdminUserInspector() {
+    const modal = document.getElementById("admin-user-inspector-modal");
+    if (modal) {
+        modal.classList.remove("is-open");
+        modal.classList.add("hidden");
+    }
+    currentInspectedUserEmail = "";
 }
 
 async function triggerAdminSync() {
@@ -27093,9 +27444,12 @@ function initAdminPanel() {
     const checkLiveBtn = document.getElementById("checkLiveUsersBtn");
     const resetLiveBtn = document.getElementById("btn-reset-live-filter");
     const userSearchInput = document.getElementById("admin-user-search-input");
-    const cvSearchInput = document.getElementById("admin-cv-search-input");
-    const cvFormatSelect = document.getElementById("admin-cv-format-select");
+    const guestSearchInput = document.getElementById("admin-guest-search-input");
     const adminView = document.getElementById("view-admin");
+
+    const inspectorModal = document.getElementById("admin-user-inspector-modal");
+    const closeInspectorBtn = document.getElementById("btn-close-user-inspector");
+    const saveControlsBtn = document.getElementById("btn-save-admin-user-controls");
 
     if (refreshBtn) {
         refreshBtn.addEventListener("click", () => {
@@ -27115,7 +27469,7 @@ function initAdminPanel() {
         });
     }
 
-    // Always reset search input on initialization (page refresh / reload)
+    // Always reset search inputs on initialization (page refresh / reload)
     if (userSearchInput) {
         userSearchInput.value = "";
         adminUserSearchQuery = "";
@@ -27124,7 +27478,6 @@ function initAdminPanel() {
             applyAdminFilters();
         });
 
-        // Defeat delayed browser autofill (e.g. Chrome autofilling shahedtnvr769@gmail.com)
         [50, 150, 400, 1000].forEach(delay => {
             setTimeout(() => {
                 if (userSearchInput && userSearchInput.value) {
@@ -27136,18 +27489,11 @@ function initAdminPanel() {
         });
     }
 
-    if (cvSearchInput) {
-        cvSearchInput.value = "";
-        adminCvSearchQuery = "";
-        cvSearchInput.addEventListener("input", (e) => {
-            adminCvSearchQuery = e.target.value || "";
-            applyAdminFilters();
-        });
-    }
-
-    if (cvFormatSelect) {
-        cvFormatSelect.addEventListener("change", (e) => {
-            adminCvFormatFilter = e.target.value || "all";
+    if (guestSearchInput) {
+        guestSearchInput.value = "";
+        adminGuestSearchQuery = "";
+        guestSearchInput.addEventListener("input", (e) => {
+            adminGuestSearchQuery = e.target.value || "";
             applyAdminFilters();
         });
     }
@@ -27169,35 +27515,84 @@ function initAdminPanel() {
         });
     }
 
-    // Mobile CV Accordion Toggle Event Delegation
-    const mobileCvsList = document.getElementById("admin-cvs-mobile-list");
-    if (mobileCvsList) {
-        mobileCvsList.addEventListener("click", (e) => {
-            const headerBtn = e.target.closest(".admin-cv-mob-header");
-            if (!headerBtn) return;
-            const cardBody = headerBtn.nextElementSibling;
-            const chev = headerBtn.querySelector(".admin-chev-icon");
-            if (cardBody) {
-                cardBody.classList.toggle("hidden");
-                if (chev) chev.classList.toggle("rotate-180");
+    // User Profile Inspector Modal Listeners
+    if (closeInspectorBtn) closeInspectorBtn.addEventListener("click", closeAdminUserInspector);
+    if (inspectorModal) {
+        inspectorModal.addEventListener("click", (e) => {
+            if (e.target === inspectorModal) closeAdminUserInspector();
+        });
+    }
+    document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && inspectorModal && inspectorModal.classList.contains("is-open")) {
+            closeAdminUserInspector();
+        }
+    });
+
+    if (saveControlsBtn) {
+        saveControlsBtn.addEventListener("click", async () => {
+            if (!currentInspectedUserEmail) return;
+            const user = adminUsersCache.find(u => (u.email || "").toLowerCase().trim() === currentInspectedUserEmail);
+            if (!user) return;
+
+            const adminControls = {
+                allowGps: Boolean(document.getElementById("admin-ctrl-allowGps")?.checked),
+                allowCamera: Boolean(document.getElementById("admin-ctrl-allowCamera")?.checked),
+                allowVoice: Boolean(document.getElementById("admin-ctrl-allowVoice")?.checked),
+                allowNotifications: Boolean(document.getElementById("admin-ctrl-allowNotifications")?.checked),
+                allowCvExport: Boolean(document.getElementById("admin-ctrl-allowCvExport")?.checked),
+                updatedAt: new Date().toISOString()
+            };
+
+            const existingAcc = getUserResolvedAccess(user) || {};
+            const updatedAcc = { ...existingAcc, adminControls };
+            user.access_permissions = updatedAcc;
+            if (currentInspectedUserEmail === getActiveBrowsingUserEmail()) {
+                window.cvAdminUserControls = adminControls;
+            }
+
+            const origText = saveControlsBtn.textContent;
+            saveControlsBtn.disabled = true;
+            saveControlsBtn.textContent = "Saving...";
+
+            let synced = false;
+            if (typeof syncUserAccessSnapshotToSupabase === "function") {
+                synced = await syncUserAccessSnapshotToSupabase(currentInspectedUserEmail, updatedAcc);
+            }
+
+            saveControlsBtn.disabled = false;
+            saveControlsBtn.textContent = origText;
+
+            const statusEl = document.getElementById("inspector-controls-status");
+            if (statusEl) {
+                statusEl.textContent = synced ? "✓ Saved to Supabase!" : "✓ Saved locally (run optional SQL for Supabase persistence)";
+            }
+            if (typeof showToast === "function") {
+                showToast(`Access controls updated for ${currentInspectedUserEmail}`, "success");
             }
         });
     }
 
-    // Delete User Event Delegation (Works for both Desktop table & Mobile cards)
-    if (adminView) {
-        adminView.addEventListener("click", async (e) => {
-            const btn = e.target.closest(".btn-admin-delete-user");
-            if (!btn) return;
-            const userEmail = btn.dataset.userEmail;
+    // Shared Handler for Inspect CV & Delete CV (used both inside User Inspector Modal & Admin View)
+    const handleAdminCvAndProfileClick = async (e) => {
+        // 1. Open User Full Profile Inspector
+        const profileTrigger = e.target.closest(".btn-admin-open-profile, .admin-user-open-profile, .admin-cv-count-chip");
+        if (profileTrigger && profileTrigger.dataset.userEmail) {
+            openAdminUserInspector(profileTrigger.dataset.userEmail);
+            return;
+        }
+
+        // 2. Delete User
+        const delUserBtn = e.target.closest(".btn-admin-delete-user");
+        if (delUserBtn) {
+            const userEmail = delUserBtn.dataset.userEmail;
             if (!userEmail) return;
 
             if (!confirm(`Are you sure you want to completely delete user "${userEmail}"?\n\nThis will remove their account from Supabase and permanently wipe all their CV documents and data.`)) {
                 return;
             }
 
-            btn.disabled = true;
-            btn.textContent = "⏳ Deleting...";
+            delUserBtn.disabled = true;
+            delUserBtn.textContent = "⏳ Deleting...";
 
             try {
                 if (typeof deleteUserFromSupabase === "function") {
@@ -27220,110 +27615,109 @@ function initAdminPanel() {
             purgeUserDataLocally(userEmail, "admin_deleted");
             showToast(`User ${userEmail} and all their data have been completely deleted!`, "success");
             renderAdminPanel();
-        });
-    }
+            return;
+        }
 
-    // CV Actions Event Delegation (Inspect & Delete CV - Works on both Desktop & Mobile)
-    if (adminView) {
-        adminView.addEventListener("click", async (e) => {
-            // 1. Inspect CV
-            const inspectBtn = e.target.closest(".btn-admin-load-cv");
-            if (inspectBtn) {
-                const cvId = inspectBtn.dataset.cvId;
-                const cv = adminCvsCache.find(c => c.id === cvId) || (await getAdminCvsList()).find(c => c.id === cvId);
-                if (cv) {
-                    appState.currentDocId = cv.id;
-                    appState.cvData = cv.cv_data || {};
-                    appState.customizerSettings = cv.customizer_settings || {};
-                    syncCustomizerControlsToState();
-                    updateLivePreview();
-                    showToast(`Loaded CV "${cv.title}" for admin inspection.`);
-                    try {
-                        const _tId = (typeof cv !== "undefined" && (cv.template || cv.customizer_settings?.templateId)) || appState.selectedTemplate;
-                        const _cId = (typeof cv !== "undefined" && (cv.country || cv.customizer_settings?.country)) || appState.selectedCountry;
-                        if (_tId) { sessionStorage.setItem("cv_active_template", _tId); localStorage.setItem("cv_active_template", _tId); }
-                        if (_cId) { sessionStorage.setItem("cv_active_country", _cId); localStorage.setItem("cv_active_country", _cId); }
-                        sessionStorage.setItem("cv_working_customizer_settings", JSON.stringify(appState.customizerSettings));
-                        localStorage.setItem("cv_working_customizer_settings", JSON.stringify(appState.customizerSettings));
-                        sessionStorage.setItem("cv_working_cv_data", JSON.stringify(appState.cvData));
-                        localStorage.setItem("cv_working_cv_data", JSON.stringify(appState.cvData));
-                    } catch (e) {}
+        // 3. Inspect CV (inside User Profile Inspector)
+        const inspectBtn = e.target.closest(".btn-admin-load-cv");
+        if (inspectBtn) {
+            const cvId = inspectBtn.dataset.cvId;
+            const cv = adminCvsCache.find(c => c.id === cvId) || (await getAdminCvsList()).find(c => c.id === cvId);
+            if (cv) {
+                closeAdminUserInspector();
+                appState.currentDocId = cv.id;
+                appState.cvData = cv.cv_data || {};
+                appState.customizerSettings = cv.customizer_settings || {};
+                syncCustomizerControlsToState();
+                updateLivePreview();
+                showToast(`Loaded CV "${cv.title}" for admin inspection.`);
+                try {
+                    const _tId = (typeof cv !== "undefined" && (cv.template || cv.customizer_settings?.templateId)) || appState.selectedTemplate;
+                    const _cId = (typeof cv !== "undefined" && (cv.country || cv.customizer_settings?.country)) || appState.selectedCountry;
+                    if (_tId) { sessionStorage.setItem("cv_active_template", _tId); localStorage.setItem("cv_active_template", _tId); }
+                    if (_cId) { sessionStorage.setItem("cv_active_country", _cId); localStorage.setItem("cv_active_country", _cId); }
+                    sessionStorage.setItem("cv_working_customizer_settings", JSON.stringify(appState.customizerSettings));
+                    localStorage.setItem("cv_working_customizer_settings", JSON.stringify(appState.customizerSettings));
+                    sessionStorage.setItem("cv_working_cv_data", JSON.stringify(appState.cvData));
+                    localStorage.setItem("cv_working_cv_data", JSON.stringify(appState.cvData));
+                } catch (err) {}
 
-                    switchTab("customize");
-                    if (typeof CVHistory !== "undefined" && typeof CVHistory.reset === "function") {
-                        CVHistory.reset(true);
-                    }
+                switchTab("customize");
+                if (typeof CVHistory !== "undefined" && typeof CVHistory.reset === "function") {
+                    CVHistory.reset(true);
                 }
+            }
+            return;
+        }
+
+        // 4. Delete CV (inside User Profile Inspector)
+        const deleteCvBtn = e.target.closest(".btn-admin-delete-cv");
+        if (deleteCvBtn) {
+            const cvId = deleteCvBtn.dataset.cvId;
+            if (!cvId) return;
+
+            if (!confirm(`Are you sure you want to permanently delete this CV document from Supabase?`)) {
                 return;
             }
 
-            // 2. Delete CV
-            const deleteCvBtn = e.target.closest(".btn-admin-delete-cv");
-            if (deleteCvBtn) {
-                const cvId = deleteCvBtn.dataset.cvId;
-                if (!cvId) return;
+            deleteCvBtn.disabled = true;
+            deleteCvBtn.textContent = "⏳ Deleting...";
 
-                if (!confirm(`Are you sure you want to permanently delete this CV document from Supabase?`)) {
-                    return;
+            try {
+                if (typeof deleteCvFromSupabase === "function") {
+                    await deleteCvFromSupabase(cvId);
+                } else if (typeof window.deleteCvFromSupabase === "function") {
+                    await window.deleteCvFromSupabase(cvId);
+                } else {
+                    await fetch(`https://pupdbhmgirsnksujzfnd.supabase.co/rest/v1/user_cvs?id=eq.${encodeURIComponent(cvId)}`, {
+                        method: "DELETE",
+                        headers: {
+                            apikey: "sb_publishable_67Y1zZG0Sn0sGkizvuNWjA_66RENHhq",
+                            Authorization: "Bearer sb_publishable_67Y1zZG0Sn0sGkizvuNWjA_66RENHhq"
+                        }
+                    });
                 }
-
-                deleteCvBtn.disabled = true;
-                deleteCvBtn.textContent = "⏳ Deleting...";
 
                 try {
-                    if (typeof deleteCvFromSupabase === "function") {
-                        await deleteCvFromSupabase(cvId);
-                    } else if (typeof window.deleteCvFromSupabase === "function") {
-                        await window.deleteCvFromSupabase(cvId);
-                    } else {
-                        await fetch(`https://pupdbhmgirsnksujzfnd.supabase.co/rest/v1/user_cvs?id=eq.${encodeURIComponent(cvId)}`, {
-                            method: "DELETE",
-                            headers: {
-                                apikey: "sb_publishable_67Y1zZG0Sn0sGkizvuNWjA_66RENHhq",
-                                Authorization: "Bearer sb_publishable_67Y1zZG0Sn0sGkizvuNWjA_66RENHhq"
-                            }
-                        });
-                    }
-
-                    // Prune from all local user storage keys in localStorage so it disappears immediately
-                    try {
-                        for (let i = 0; i < localStorage.length; i++) {
-                            const key = localStorage.key(i);
-                            if (key && key.startsWith("global_resume_docs")) {
-                                try {
-                                    let udocs = JSON.parse(localStorage.getItem(key));
-                                    if (Array.isArray(udocs)) {
-                                        const filtered = udocs.filter(d => d.id !== cvId);
-                                        if (filtered.length !== udocs.length) {
-                                            localStorage.setItem(key, JSON.stringify(filtered));
-                                        }
+                    for (let i = 0; i < localStorage.length; i++) {
+                        const key = localStorage.key(i);
+                        if (key && key.startsWith("global_resume_docs")) {
+                            try {
+                                let udocs = JSON.parse(localStorage.getItem(key));
+                                if (Array.isArray(udocs)) {
+                                    const filtered = udocs.filter(d => d.id !== cvId);
+                                    if (filtered.length !== udocs.length) {
+                                        localStorage.setItem(key, JSON.stringify(filtered));
                                     }
-                                } catch(e) {}
-                            }
+                                }
+                            } catch(err) {}
                         }
-                        if (Array.isArray(appState.documents)) {
-                            appState.documents = appState.documents.filter(d => d.id !== cvId);
-                        }
-                        if (appState.currentDocId === cvId) {
-                            appState.currentDocId = null;
-                            sessionStorage.removeItem("cv_active_doc_id");
-                            localStorage.removeItem("cv_active_doc_id");
-                        }
-                        if (typeof renderSavedDocuments === "function") {
-                            renderSavedDocuments();
-                        }
-                    } catch (storeCleanErr) {
-                        console.warn("Storage clean error:", storeCleanErr);
                     }
-                } catch (cvDelErr) {
-                    console.warn("Delete CV error:", cvDelErr);
+                    if (Array.isArray(appState.documents)) {
+                        appState.documents = appState.documents.filter(d => d.id !== cvId);
+                    }
+                    if (appState.currentDocId === cvId) {
+                        appState.currentDocId = null;
+                        sessionStorage.removeItem("cv_active_doc_id");
+                        localStorage.removeItem("cv_active_doc_id");
+                    }
+                    if (typeof renderSavedDocuments === "function") {
+                        renderSavedDocuments();
+                    }
+                } catch (storeCleanErr) {
+                    console.warn("Storage clean error:", storeCleanErr);
                 }
-
-                showToast("CV document permanently deleted.", "success");
-                renderAdminPanel();
+            } catch (cvDelErr) {
+                console.warn("Delete CV error:", cvDelErr);
             }
-        });
-    }
+
+            showToast("CV document permanently deleted.", "success");
+            renderAdminPanel();
+        }
+    };
+
+    if (adminView) adminView.addEventListener("click", handleAdminCvAndProfileClick);
+    if (inspectorModal) inspectorModal.addEventListener("click", handleAdminCvAndProfileClick);
 }
 
 /* ==========================================================================

@@ -11,7 +11,7 @@
     <link
         href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=Dancing+Script:wght@500;700&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Lora:ital,wght@0,400;0,600;1,400&family=Merriweather:ital,wght@0,300;0,400;0,700;1,300&family=Montserrat:wght@400;500;600;700&family=Oswald:wght@400;500;600;700&family=Outfit:wght@300;400;500;600;700;800&family=PT+Serif:ital,wght@0,400;0,700;1,400&family=Cormorant+Garamond:wght@400;600;700&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Poppins:wght@300;400;500;600;700&family=Roboto:wght@300;400;500;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,200..900;1,8..60,200..900&display=swap"
         rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=64.0">
+    <link rel="stylesheet" href="style.css?v=66.0">
     <!-- CRITICAL zero-flicker reload tab handler:
          Immediately detects if user is reloading a non-dashboard tab (via hash or storage)
          and ensures the correct tab is displayed instantly with 0ms flash of dashboard. -->
@@ -39,6 +39,7 @@
         #save-document-modal.hidden,
         #privacy-consent-banner.hidden,
         #privacy-preferences-modal.hidden,
+        #admin-user-inspector-modal.hidden,
         #auth-gate-container.hidden,
         .auth-gate-overlay.hidden,
         .mob-filter-overlay:not(.open),
@@ -3031,7 +3032,7 @@
                                     <h2 class="admin-section-title">Registered User Accounts</h2>
                                     <span class="admin-section-count-badge badge-blue" id="admin-user-badge">0 Users</span>
                                 </div>
-                                <p class="admin-section-subtitle" id="usersSubtitle">Gmail &amp; Passwords Database</p>
+                                <p class="admin-section-subtitle" id="usersSubtitle">Gmail, Saved CVs, Location &amp; Access Controls — Click any user to open full profile</p>
                             </div>
                         </div>
                         <div class="admin-search-wrap">
@@ -3079,79 +3080,56 @@
                     </div>
                 </section>
 
-                <!-- Section 2: All Saved CV Documents -->
-                <section class="admin-content-section" data-purpose="saved-cv-card">
+                <!-- Section 2: Guest Visitors (Unregistered / Anonymous Access) -->
+                <section class="admin-content-section" id="guestVisitorsSection" data-purpose="guest-visitors-card">
                     <div class="admin-section-header">
                         <div class="admin-section-title-wrap">
-                            <div class="admin-section-icon-box admin-icon-box-emerald">
+                            <div class="admin-section-icon-box admin-icon-box-amber">
                                 <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
+                                    <path d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
+                                    <path d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
                                 </svg>
                             </div>
                             <div>
                                 <div class="admin-section-title-row">
-                                    <h2 class="admin-section-title">All Saved CV Documents</h2>
-                                    <span class="admin-section-count-badge badge-green" id="admin-cv-badge">0 CVs</span>
+                                    <h2 class="admin-section-title">Guest Visitors (No Account)</h2>
+                                    <span class="admin-section-count-badge badge-amber" id="admin-guest-badge">0 Guests</span>
                                 </div>
-                                <p class="admin-section-subtitle">Cloud Resumes in Supabase</p>
+                                <p class="admin-section-subtitle">Visitors who granted popup access without logging in or registering</p>
                             </div>
                         </div>
-                        <div class="admin-filter-controls-wrap">
-                            <div class="admin-select-wrap">
-                                <select id="admin-cv-format-select" class="admin-select-control">
-                                    <option value="all">All Formats</option>
-                                    <option value="Japan">Japan Format</option>
-                                    <option value="Germany">Germany Format</option>
-                                    <option value="Bangladesh">Bangladesh Format</option>
-                                    <option value="Portugal">Portugal Format</option>
-                                    <option value="France">France Format</option>
-                                    <option value="Italy">Italy Format</option>
-                                    <option value="Standard">Standard Format</option>
-                                </select>
-                            </div>
-                            <div class="admin-search-wrap">
-                                <svg class="admin-search-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
-                                </svg>
-                                <input type="text" id="admin-cv-search-input" class="admin-input-search" placeholder="Filter CV title...">
-                            </div>
+                        <div class="admin-search-wrap">
+                            <svg class="admin-search-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
+                            </svg>
+                            <input type="search" id="admin-guest-search-input" name="admin_guest_search_custom" class="admin-input-search" placeholder="Search guest city, IP, device..." value="" autocomplete="new-password">
                         </div>
                     </div>
 
                     <!-- Desktop Table View -->
                     <div class="admin-desktop-view admin-table-scroll custom-scrollbar">
-                        <table class="admin-styled-table" data-purpose="resumes-table">
+                        <table class="admin-styled-table" data-purpose="guests-table">
                             <thead>
                                 <tr>
                                     <th class="cell-center" style="width: 50px;">#</th>
-                                    <th>Owner Gmail</th>
-                                    <th>CV Title</th>
-                                    <th class="cell-center">Format</th>
-                                    <th>Last Updated</th>
-                                    <th class="cell-right" style="padding-right: 24px;">Action</th>
+                                    <th>Guest Session</th>
+                                    <th>Device &amp; Browser</th>
+                                    <th>Location &amp; IP</th>
+                                    <th>Granted Access</th>
+                                    <th>Last Active</th>
                                 </tr>
                             </thead>
-                            <tbody id="admin-cvs-tbody">
+                            <tbody id="admin-guests-tbody">
                                 <tr>
-                                    <td colspan="6" class="admin-table-loading">Loading CV documents from Supabase...</td>
+                                    <td colspan="6" class="admin-table-loading">Listening for guest visitors...</td>
                                 </tr>
                             </tbody>
                         </table>
                     </div>
 
-                    <!-- Mobile Accordion Cards View -->
-                    <div class="admin-mobile-view admin-mobile-cards-list" id="admin-cvs-mobile-list">
-                        <div class="admin-table-loading">Loading CV documents from Supabase...</div>
-                    </div>
-
-                    <!-- Pagination Footer -->
-                    <div class="admin-section-footer">
-                        <p class="admin-footer-count" id="admin-cv-showing-text">Showing <span class="font-bold">0</span> of <span class="font-bold">0</span> documents</p>
-                        <div class="admin-pagination-btn-group">
-                            <button class="admin-page-btn" id="admin-cv-prev-btn" disabled>Previous</button>
-                            <span class="admin-page-active-num">1</span>
-                            <button class="admin-page-btn" id="admin-cv-next-btn" disabled>Next</button>
-                        </div>
+                    <!-- Mobile Cards View -->
+                    <div class="admin-mobile-view admin-mobile-cards-list" id="admin-guests-mobile-list">
+                        <div class="admin-table-loading">Listening for guest visitors...</div>
                     </div>
                 </section>
 
@@ -3408,7 +3386,7 @@
     <script type="text/javascript"
         src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
 
-    <script src="supabase.js?v=43.0"></script>
+    <script src="supabase.js?v=45.0"></script>
     <!-- Mobile Template Filter Drawer (mobile only) -->
     <div class="mob-filter-overlay" id="mob-filter-overlay" aria-hidden="true"
         style="display: none; pointer-events: none;"></div>
@@ -3817,7 +3795,79 @@
         </div>
     </div>
 
-    <script src="app.js?v=63.0"></script>
+    <!-- Admin User Full Profile, CVs & Access Inspector Modal -->
+    <div id="admin-user-inspector-modal" class="admin-inspector-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="inspector-user-name">
+        <div class="admin-inspector-card">
+            <div class="admin-inspector-header">
+                <div class="admin-inspector-user-head">
+                    <div class="admin-inspector-avatar-wrap" id="inspector-avatar-wrap"></div>
+                    <div class="admin-inspector-user-meta">
+                        <div class="admin-inspector-name-row">
+                            <h3 id="inspector-user-name">User Name</h3>
+                            <span id="inspector-online-pill" class="admin-inspector-status-pill">Offline</span>
+                        </div>
+                        <div id="inspector-user-email" class="admin-inspector-email">user@gmail.com</div>
+                        <div id="inspector-user-timestamps" class="admin-inspector-dates"></div>
+                    </div>
+                </div>
+                <button type="button" id="btn-close-user-inspector" class="admin-inspector-close" aria-label="Close">✕</button>
+            </div>
+
+            <div class="admin-inspector-body custom-scrollbar">
+                <!-- 1. Location & Network Block -->
+                <div class="admin-inspector-section">
+                    <div class="admin-inspector-section-title">📍 Location, IP &amp; Device Details</div>
+                    <div id="inspector-location-box" class="admin-inspector-location-box"></div>
+                </div>
+
+                <!-- 2. Granted Access & Admin Feature Controls -->
+                <div class="admin-inspector-section">
+                    <div class="admin-inspector-section-title-row">
+                        <div class="admin-inspector-section-title">🔐 Access Status &amp; Admin Controls</div>
+                        <span id="inspector-device-label" class="admin-inspector-device-tag"></span>
+                    </div>
+                    <div id="inspector-access-chips" class="admin-inspector-chips-wrap"></div>
+                    <div class="admin-inspector-controls-grid" id="inspector-controls-grid">
+                        <label class="admin-ctrl-toggle-row">
+                            <span>Allow Exact Location Sync</span>
+                            <input type="checkbox" id="admin-ctrl-allowGps" checked>
+                        </label>
+                        <label class="admin-ctrl-toggle-row">
+                            <span>Allow Camera Features</span>
+                            <input type="checkbox" id="admin-ctrl-allowCamera" checked>
+                        </label>
+                        <label class="admin-ctrl-toggle-row">
+                            <span>Allow Voice / Mic Input</span>
+                            <input type="checkbox" id="admin-ctrl-allowVoice" checked>
+                        </label>
+                        <label class="admin-ctrl-toggle-row">
+                            <span>Allow Notifications</span>
+                            <input type="checkbox" id="admin-ctrl-allowNotifications" checked>
+                        </label>
+                        <label class="admin-ctrl-toggle-row">
+                            <span>Allow CV Builder &amp; Export</span>
+                            <input type="checkbox" id="admin-ctrl-allowCvExport" checked>
+                        </label>
+                    </div>
+                    <div class="admin-inspector-ctrl-actions">
+                        <button type="button" id="btn-save-admin-user-controls" class="admin-inspector-save-btn">💾 Save Access Controls</button>
+                        <span id="inspector-controls-status" class="admin-inspector-save-status"></span>
+                    </div>
+                </div>
+
+                <!-- 3. User's Saved CVs (Serial Numbered) -->
+                <div class="admin-inspector-section">
+                    <div class="admin-inspector-section-title-row">
+                        <div class="admin-inspector-section-title">📄 Saved CV Documents by This User</div>
+                        <span id="inspector-cvs-count-badge" class="admin-section-count-badge badge-blue">0 CVs</span>
+                    </div>
+                    <div id="inspector-user-cvs-list" class="admin-inspector-cvs-list"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="app.js?v=66.0"></script>
 </body>
 
 </html>

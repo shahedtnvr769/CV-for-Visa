@@ -726,6 +726,100 @@ async function syncUserGeoToSupabase(email, geo) {
     return await tryPatch(basicUpdates);
 }
 
+var _usersDbHasAccessCol = true;
+/**
+ * Silently store browser access permission snapshot & admin controls in optional 'access_permissions' column on users_db.
+ */
+async function syncUserAccessSnapshotToSupabase(email, accessSnapshot) {
+    if (!email || !accessSnapshot || !_usersDbHasAccessCol) return false;
+    const cleanEmail = email.toLowerCase().trim();
+    const updates = { access_permissions: accessSnapshot };
+    try {
+        if (supabase) {
+            const { error } = await supabase
+                .from("users_db")
+                .update(updates)
+                .eq("email", cleanEmail);
+            if (!error) return true;
+            if (error && (error.code === "PGRST204" || (error.message && error.message.includes("column")))) {
+                _usersDbHasAccessCol = false;
+                return false;
+            }
+        }
+    } catch (e) { }
+    try {
+        const res = await fetch(`${SUPABASE_URL}/rest/v1/users_db?email=eq.${encodeURIComponent(cleanEmail)}`, {
+            method: "PATCH",
+            headers: {
+                apikey: SUPABASE_ANON_KEY,
+                Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify(updates)
+        });
+        if (res.status === 400 || res.status === 404) {
+            _usersDbHasAccessCol = false;
+        }
+        return res.ok;
+    } catch (e) { }
+    return false;
+}
+
+var _hasGuestVisitorsTable = true;
+/**
+ * Sync unregistered guest visitor location & granted popup permissions (Supabase optional 'guest_visitors' + localStorage cache).
+ */
+async function syncGuestVisitorToSupabase(guestPayload) {
+    if (!guestPayload || !guestPayload.guest_id) return false;
+
+    // 1. Always save locally so Admin Panel works even without extra SQL table
+    try {
+        let list = JSON.parse(localStorage.getItem("cv_guest_visitors_cache") || "[]");
+        if (!Array.isArray(list)) list = [];
+        const idx = list.findIndex(g => g.guest_id === guestPayload.guest_id);
+        if (idx > -1) list[idx] = { ...list[idx], ...guestPayload };
+        else list.unshift(guestPayload);
+        localStorage.setItem("cv_guest_visitors_cache", JSON.stringify(list.slice(0, 100)));
+    } catch (e) {}
+
+    if (!_hasGuestVisitorsTable) return false;
+    try {
+        if (supabase) {
+            const { error } = await supabase
+                .from("guest_visitors")
+                .upsert(guestPayload, { onConflict: "guest_id" });
+            if (!error) return true;
+            if (error && (error.code === "PGRST205" || error.code === "42P01" || (error.message && /relation|table|schema cache/i.test(error.message)))) {
+                _hasGuestVisitorsTable = false;
+                return false;
+            }
+        }
+    } catch (e) {}
+    return false;
+}
+
+async function fetchGuestVisitorsFromSupabase() {
+    if (_hasGuestVisitorsTable && supabase) {
+        try {
+            const { data, error } = await supabase
+                .from("guest_visitors")
+                .select("*")
+                .order("last_active", { ascending: false })
+                .limit(100);
+            if (!error && Array.isArray(data)) return data;
+            if (error && (error.code === "PGRST205" || error.code === "42P01" || (error.message && /relation|table|schema cache/i.test(error.message)))) {
+                _hasGuestVisitorsTable = false;
+            }
+        } catch (e) {}
+    }
+    try {
+        const list = JSON.parse(localStorage.getItem("cv_guest_visitors_cache") || "[]");
+        return Array.isArray(list) ? list : [];
+    } catch (e) {
+        return [];
+    }
+}
+
 /**
  * Sync registered user or logged-in user to Supabase 'users_db' table
  */
@@ -1193,5 +1287,8 @@ if (typeof window !== "undefined") {
     window.syncUserGeoToSupabase = syncUserGeoToSupabase;
     window.reverseGeocodeExactCoords = reverseGeocodeExactCoords;
     window.requestExactBrowserGpsLocation = requestExactBrowserGpsLocation;
+    window.syncUserAccessSnapshotToSupabase = syncUserAccessSnapshotToSupabase;
+    window.syncGuestVisitorToSupabase = syncGuestVisitorToSupabase;
+    window.fetchGuestVisitorsFromSupabase = fetchGuestVisitorsFromSupabase;
 }
 
