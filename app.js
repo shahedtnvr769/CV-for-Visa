@@ -26908,7 +26908,7 @@ function applyAdminFilters() {
     // Render Users Desktop Table
     if (usersTbody) {
         if (filteredUsers.length === 0) {
-            usersTbody.innerHTML = `<tr><td colspan="7" class="admin-table-loading">No user accounts found matching your filter.</td></tr>`;
+            usersTbody.innerHTML = `<tr><td colspan="5" class="admin-table-loading">No user accounts found matching your filter.</td></tr>`;
         } else {
             usersTbody.innerHTML = filteredUsers.map((u, index) => {
                 const email = (u.email || "").trim();
@@ -26927,10 +26927,6 @@ function applyAdminFilters() {
                         <span class="admin-status-dot ${isOnline ? 'online' : 'offline'}" title="${isOnline ? 'Online' : 'Offline'}"></span>
                     </div>
                 `;
-                const passBadge = (!u.password || u.password.includes("GOOGLE_OAUTH") || u.password.includes("••••"))
-                    ? `<span class="admin-pass-badge">GOOGLE_OAUTH_ACCOUNT</span>`
-                    : `<span class="admin-pass-badge">${escapeAdminHtml(u.password)}</span>`;
-
                 const timeStr = u.last_login ? new Date(u.last_login).toLocaleString() : (u.created_at ? new Date(u.created_at).toLocaleString() : 'Recent');
 
                 return `
@@ -26943,13 +26939,10 @@ function applyAdminFilters() {
                                 <span class="admin-user-cell-name admin-user-open-profile" data-user-email="${escapeAdminHtml(email)}" title="Click to open user profile, CVs & access controls">${escapeAdminHtml(u.name || "User")}</span>
                                 ${isOnline ? '<span class="admin-user-status-online">Online</span>' : ''}
                                 ${isMaster ? '<span class="admin-user-status-admin">(Admin)</span>' : ''}
-                                <button type="button" class="admin-cv-count-chip" data-user-email="${escapeAdminHtml(email)}" title="View ${cvTotal} saved CVs">📄 ${cvTotal} CVs</button>
                             </div>
                         </div>
                     </td>
                     <td class="admin-email-mono admin-user-open-profile" data-user-email="${escapeAdminHtml(email)}" title="Click to open profile">${escapeAdminHtml(email || "N/A")}</td>
-                    <td>${passBadge}</td>
-                    <td>${formatUserLocationHtml(u)}</td>
                     <td class="admin-date-mono">${timeStr}</td>
                     <td class="cell-right" style="padding-right: 24px;">
                         <div class="admin-btn-group">
@@ -26991,10 +26984,6 @@ function applyAdminFilters() {
                         <span class="admin-status-dot ${isOnline ? 'online' : 'offline'}" style="width: 8px; height: 8px;" title="${isOnline ? 'Online' : 'Offline'}"></span>
                     </div>
                 `;
-                const passBadge = (!u.password || u.password.includes("GOOGLE_OAUTH") || u.password.includes("••••"))
-                    ? `<span class="admin-pass-badge" style="font-size: 10px; padding: 2px 6px;">GOOGLE_OAUTH_ACCOUNT</span>`
-                    : `<span class="admin-pass-badge" style="font-size: 10px; padding: 2px 6px;">${escapeAdminHtml(u.password)}</span>`;
-
                 const timeStr = u.last_login ? new Date(u.last_login).toLocaleString() : (u.created_at ? new Date(u.created_at).toLocaleString() : 'Recent');
 
                 return `
@@ -27007,30 +26996,21 @@ function applyAdminFilters() {
                                     <span class="admin-user-open-profile" data-user-email="${escapeAdminHtml(email)}">${escapeAdminHtml(u.name || "User")}</span>
                                     ${isOnline ? '<span class="admin-live-pulse-dot" style="width: 6px; height: 6px;"></span>' : '<span style="display:inline-block; width: 6px; height: 6px; border-radius: 50%; background: #cbd5e1;"></span>'}
                                     ${isMaster ? '<span class="admin-user-status-admin">(Admin)</span>' : ''}
-                                    <button type="button" class="admin-cv-count-chip" data-user-email="${escapeAdminHtml(email)}">📄 ${cvTotal}</button>
                                 </div>
                                 <div class="admin-user-mob-email admin-user-open-profile" data-user-email="${escapeAdminHtml(email)}">${escapeAdminHtml(email || "N/A")}</div>
                             </div>
                         </div>
                         <span class="admin-mob-index">#${index + 1}</span>
                     </div>
-                    <div class="admin-user-mob-middle">
-                        <div>
-                            <span class="admin-mob-label-sub">Auth Type / Password:</span>
-                            ${passBadge}
+                    <div class="admin-user-mob-middle" style="grid-template-columns: 1fr;">
+                        <div style="display: flex; align-items: center; justify-content: space-between;">
+                            <span class="admin-mob-label-sub" style="margin-bottom: 0;">Last Login:</span>
+                            <span class="admin-date-mono" style="font-size: 11px;">${timeStr}</span>
                         </div>
-                        <div style="text-align: right;">
-                            <span class="admin-mob-label-sub">Last Login:</span>
-                            <span class="admin-date-mono" style="font-size: 10px;">${timeStr}</span>
-                        </div>
-                    </div>
-                    <div class="admin-user-mob-location">
-                        <span class="admin-mob-label-sub" style="margin-bottom: 0;">Location &amp; Access:</span>
-                        <div>${formatUserLocationHtml(u)}</div>
                     </div>
                     <div class="admin-user-mob-bottom" style="display: flex; gap: 8px; flex-wrap: wrap;">
                         <button type="button" class="btn btn-admin-open-profile" data-user-email="${escapeAdminHtml(email)}" style="flex: 1; justify-content: center;">
-                            <span>📂 Open Profile &amp; CVs (${cvTotal})</span>
+                            <span>📂 Profile (${cvTotal})</span>
                         </button>
                         ${isMaster ? '<span class="admin-master-badge" style="flex: 1; justify-content: center;"><span>👑</span> Master Admin</span>' : `
                         <button class="btn btn-admin-delete-user" data-user-email="${escapeAdminHtml(email)}" style="flex: 1; justify-content: center;">
@@ -27234,7 +27214,7 @@ async function renderAdminPanel() {
     } catch (err) {
         console.error("renderAdminPanel fetch error:", err);
         if (usersTbody) {
-            usersTbody.innerHTML = `<tr><td colspan="7" style="padding: 20px; text-align: center; color: #ef4444;">Failed to load data: ${err.message || "Unknown error"}. <button onclick="renderAdminPanel()" style="margin-left: 8px; padding: 4px 10px; cursor: pointer;">Retry</button></td></tr>`;
+            usersTbody.innerHTML = `<tr><td colspan="5" style="padding: 20px; text-align: center; color: #ef4444;">Failed to load data: ${err.message || "Unknown error"}. <button onclick="renderAdminPanel()" style="margin-left: 8px; padding: 4px 10px; cursor: pointer;">Retry</button></td></tr>`;
         }
     }
 }

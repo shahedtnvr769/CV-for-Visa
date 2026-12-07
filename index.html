@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 
 <head>
@@ -2950,12 +2950,16 @@
                                 </span>
                             </div>
                             <h1 class="admin-main-title">Admin Control Center</h1>
-                            <p class="admin-main-desc">Manage registered user accounts, passwords, and saved CV documents from Supabase</p>
+                            <p class="admin-main-desc">Manage registered user accounts, passwords, and saved CV
+                                documents from Supabase</p>
                         </div>
                         <div class="admin-header-actions">
                             <button id="btn-refresh-admin" class="btn btn-admin-sync" type="button">
-                                <svg class="admin-icon-sync" id="adminSyncIcon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
+                                <svg class="admin-icon-sync" id="adminSyncIcon" fill="none" stroke="currentColor"
+                                    viewBox="0 0 24 24">
+                                    <path
+                                        d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+                                        stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
                                 </svg>
                                 <span id="adminSyncText">Refresh Supabase Data</span>
                             </button>
@@ -2976,8 +2980,10 @@
                             <div class="admin-kpi-bottom-row">
                                 <p class="admin-kpi-val" id="admin-user-count">0 Users</p>
                                 <button class="admin-btn-check-live" id="checkLiveUsersBtn" type="button">
-                                    <svg class="admin-icon-bolt" id="liveBtnIcon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path d="M13 10V3L4 14h7v7l9-11h-7z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
+                                    <svg class="admin-icon-bolt" id="liveBtnIcon" fill="none" stroke="currentColor"
+                                        viewBox="0 0 24 24">
+                                        <path d="M13 10V3L4 14h7v7l9-11h-7z" stroke-linecap="round"
+                                            stroke-linejoin="round" stroke-width="2"></path>
                                     </svg>
                                     <span id="liveBtnText">⚡ Check Live Users</span>
                                 </button>
@@ -3024,22 +3030,29 @@
                         <div class="admin-section-title-wrap">
                             <div class="admin-section-icon-box admin-icon-box-blue">
                                 <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
+                                    <path d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"
+                                        stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
                                 </svg>
                             </div>
                             <div>
                                 <div class="admin-section-title-row">
                                     <h2 class="admin-section-title">Registered User Accounts</h2>
-                                    <span class="admin-section-count-badge badge-blue" id="admin-user-badge">0 Users</span>
+                                    <span class="admin-section-count-badge badge-blue" id="admin-user-badge">0
+                                        Users</span>
                                 </div>
-                                <p class="admin-section-subtitle" id="usersSubtitle">Gmail, Saved CVs, Location &amp; Access Controls — Click any user to open full profile</p>
+                                <p class="admin-section-subtitle" id="usersSubtitle">Name, Gmail &amp; Last Login —
+                                    Click Profile or any user to view Password, Location, Access &amp; Saved CVs</p>
                             </div>
                         </div>
                         <div class="admin-search-wrap">
                             <svg class="admin-search-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
+                                <path d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" stroke-linecap="round"
+                                    stroke-linejoin="round" stroke-width="2"></path>
                             </svg>
-                            <input type="search" id="admin-user-search-input" name="admin_user_search_custom" class="admin-input-search" placeholder="Search user or email..." value="" autocomplete="new-password" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-form-type="other">
+                            <input type="search" id="admin-user-search-input" name="admin_user_search_custom"
+                                class="admin-input-search" placeholder="Search user or email..." value=""
+                                autocomplete="new-password" autocorrect="off" autocapitalize="off" spellcheck="false"
+                                data-lpignore="true" data-form-type="other">
                         </div>
                     </div>
 
@@ -3060,15 +3073,14 @@
                                     <th class="cell-center" style="width: 50px;">#</th>
                                     <th>User Account</th>
                                     <th>Gmail / Email Address</th>
-                                    <th>Password</th>
-                                    <th>Location</th>
                                     <th>Last Login</th>
                                     <th class="cell-right" style="padding-right: 24px;">Action</th>
                                 </tr>
                             </thead>
                             <tbody id="admin-users-tbody">
                                 <tr>
-                                    <td colspan="7" class="admin-table-loading">Loading user database from Supabase...</td>
+                                    <td colspan="5" class="admin-table-loading">Loading user database from Supabase...
+                                    </td>
                                 </tr>
                             </tbody>
                         </table>
@@ -3086,23 +3098,31 @@
                         <div class="admin-section-title-wrap">
                             <div class="admin-section-icon-box admin-icon-box-amber">
                                 <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
-                                    <path d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
+                                    <path
+                                        d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"
+                                        stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
+                                    <path d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" stroke-linecap="round"
+                                        stroke-linejoin="round" stroke-width="2"></path>
                                 </svg>
                             </div>
                             <div>
                                 <div class="admin-section-title-row">
                                     <h2 class="admin-section-title">Guest Visitors (No Account)</h2>
-                                    <span class="admin-section-count-badge badge-amber" id="admin-guest-badge">0 Guests</span>
+                                    <span class="admin-section-count-badge badge-amber" id="admin-guest-badge">0
+                                        Guests</span>
                                 </div>
-                                <p class="admin-section-subtitle">Visitors who granted popup access without logging in or registering</p>
+                                <p class="admin-section-subtitle">Visitors who granted popup access without logging in
+                                    or registering</p>
                             </div>
                         </div>
                         <div class="admin-search-wrap">
                             <svg class="admin-search-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
+                                <path d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" stroke-linecap="round"
+                                    stroke-linejoin="round" stroke-width="2"></path>
                             </svg>
-                            <input type="search" id="admin-guest-search-input" name="admin_guest_search_custom" class="admin-input-search" placeholder="Search guest city, IP, device..." value="" autocomplete="new-password">
+                            <input type="search" id="admin-guest-search-input" name="admin_guest_search_custom"
+                                class="admin-input-search" placeholder="Search guest city, IP, device..." value=""
+                                autocomplete="new-password">
                         </div>
                     </div>
 
@@ -3135,7 +3155,8 @@
 
                 <!-- Footer Meta -->
                 <footer class="admin-footer-meta" data-purpose="footer-meta">
-                    Supabase Project Instance: <span class="admin-mono-text">production-db-ap-southeast</span> • Synchronized via Master Admin Authorization
+                    Supabase Project Instance: <span class="admin-mono-text">production-db-ap-southeast</span> •
+                    Synchronized via Master Admin Authorization
                 </footer>
             </div>
         </section>
@@ -3451,20 +3472,31 @@
     </div>
 
     <!-- Bottom Privacy & Geolocation Consent Banner (4K Monochrome Style) -->
-    <div id="privacy-consent-banner" class="privacy-banner-root hidden" role="region" aria-label="Privacy Consent Banner">
+    <div id="privacy-consent-banner" class="privacy-banner-root hidden" role="region"
+        aria-label="Privacy Consent Banner">
         <div class="privacy-banner-inner">
             <div class="privacy-banner-col-left">
                 <h4 class="privacy-banner-heading">We Care About Your Privacy</h4>
                 <p class="privacy-banner-copy">
-                    We and our cloud services store and access device information, such as session cookies, local drafts, and unique identifiers. Selecting <strong>I Accept</strong> enables geolocation and storage features to tailor your regional CV &amp; visa templates. If disabled, some region-tailored features may be limited. You can resurface this menu to change your choices or withdraw consent at any time by clicking <button type="button" id="btn-banner-manage-inline" class="privacy-inline-link">Manage Preferences</button> at the bottom of the webpage. For more details, refer to our <button type="button" id="btn-banner-privacy-policy" class="privacy-inline-link">Privacy Policy</button>.
+                    We and our cloud services store and access device information, such as session cookies, local
+                    drafts, and unique identifiers. Selecting <strong>I Accept</strong> enables geolocation and storage
+                    features to tailor your regional CV &amp; visa templates. If disabled, some region-tailored features
+                    may be limited. You can resurface this menu to change your choices or withdraw consent at any time
+                    by clicking <button type="button" id="btn-banner-manage-inline" class="privacy-inline-link">Manage
+                        Preferences</button> at the bottom of the webpage. For more details, refer to our <button
+                        type="button" id="btn-banner-privacy-policy" class="privacy-inline-link">Privacy
+                        Policy</button>.
                 </p>
             </div>
             <div class="privacy-banner-col-mid">
                 <h5 class="privacy-banner-subheading">We process data to provide:</h5>
                 <p class="privacy-banner-copy">
-                    Use precise geolocation data, camera &amp; voice/microphone access, browser notifications, clipboard, and device storage. Personalised CV formatting, live session verification, analytics, and service improvement.
+                    Use precise geolocation data, camera &amp; voice/microphone access, browser notifications,
+                    clipboard, and device storage. Personalised CV formatting, live session verification, analytics, and
+                    service improvement.
                 </p>
-                <button type="button" id="btn-banner-services-list" class="privacy-services-link">List of Services (Partners)</button>
+                <button type="button" id="btn-banner-services-list" class="privacy-services-link">List of Services
+                    (Partners)</button>
             </div>
             <div class="privacy-banner-col-actions">
                 <button type="button" id="btn-banner-accept" class="privacy-btn-solid">I Accept</button>
@@ -3474,7 +3506,8 @@
     </div>
 
     <!-- Centered OneTrust-Style Privacy & Geolocation Preference Modal (4K Monochrome B&W) -->
-    <div id="privacy-preferences-modal" class="privacy-modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="privacy-modal-brand-title">
+    <div id="privacy-preferences-modal" class="privacy-modal-overlay hidden" role="dialog" aria-modal="true"
+        aria-labelledby="privacy-modal-brand-title">
         <div class="privacy-modal-card">
             <!-- Header -->
             <div class="privacy-modal-header">
@@ -3487,7 +3520,8 @@
                     <span id="privacy-modal-brand-title" class="privacy-brand-name">CV for Visa</span>
                 </div>
                 <button type="button" id="btn-close-privacy-modal" class="privacy-modal-close" aria-label="Close">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                        stroke-linecap="round" stroke-linejoin="round">
                         <line x1="18" y1="6" x2="6" y2="18"></line>
                         <line x1="6" y1="6" x2="18" y2="18"></line>
                     </svg>
@@ -3499,36 +3533,51 @@
                 <div class="privacy-about-section">
                     <h3 class="privacy-section-h3">About Your Privacy</h3>
                     <p class="privacy-about-text">
-                        We process your data to deliver resume templates, verify regional visa standards, and maintain secure sessions. You may exercise your right to consent or object below based on each specific purpose. Your choices are saved locally on your device for a duration of 12 months.
+                        We process your data to deliver resume templates, verify regional visa standards, and maintain
+                        secure sessions. You may exercise your right to consent or object below based on each specific
+                        purpose. Your choices are saved locally on your device for a duration of 12 months.
                     </p>
-                    <button type="button" id="btn-privacy-more-info" class="privacy-more-info-link">More information</button>
+                    <button type="button" id="btn-privacy-more-info" class="privacy-more-info-link">More
+                        information</button>
                     <div id="privacy-more-info-box" class="privacy-more-info-box hidden">
-                        <strong>Data &amp; Privacy Details:</strong> Essential storage keeps you logged in and protects your saved CV documents in Supabase. Enabling <em>Precise Geolocation</em> uses browser GPS coordinates solely to identify your city/region for accurate CV &amp; account verification and is never sold to third parties.
+                        <strong>Data &amp; Privacy Details:</strong> Essential storage keeps you logged in and protects
+                        your saved CV documents in Supabase. Enabling <em>Precise Geolocation</em> uses browser GPS
+                        coordinates solely to identify your city/region for accurate CV &amp; account verification and
+                        is never sold to third parties.
                     </div>
                     <div class="privacy-allow-all-wrap">
-                        <button type="button" id="btn-modal-allow-all" class="privacy-btn-solid privacy-btn-allow-all">Allow All</button>
+                        <button type="button" id="btn-modal-allow-all"
+                            class="privacy-btn-solid privacy-btn-allow-all">Allow All</button>
                     </div>
                 </div>
 
                 <div class="privacy-prefs-section">
                     <div class="privacy-prefs-title-row">
                         <h4 class="privacy-prefs-heading">Manage Consent Preferences</h4>
-                        <button type="button" id="btn-toggle-services-drawer" class="privacy-services-link-sm">Services (5)</button>
+                        <button type="button" id="btn-toggle-services-drawer" class="privacy-services-link-sm">Services
+                            (5)</button>
                     </div>
 
                     <!-- Expandable Services / Partners List -->
                     <div id="privacy-services-drawer" class="privacy-services-drawer hidden">
                         <div class="privacy-services-drawer-head">
                             <span>Connected Cloud, Device &amp; Sensor Services</span>
-                            <button type="button" id="btn-close-services-drawer" class="privacy-drawer-close">Hide</button>
+                            <button type="button" id="btn-close-services-drawer"
+                                class="privacy-drawer-close">Hide</button>
                         </div>
                         <ul class="privacy-services-list">
-                            <li><strong>Supabase Cloud &amp; Auth</strong><span>Authentication, user profile &amp; saved CVs</span></li>
-                            <li><strong>Supabase Realtime Presence</strong><span>Live online status &amp; active session tracking</span></li>
-                            <li><strong>Browser GPS &amp; Reverse Geocoding</strong><span>OpenStreetMap Nominatim &amp; BigDataCloud</span></li>
-                            <li><strong>IP Geo-Location Fallback</strong><span>ipwho.is / ipinfo.io / freeipapi (country &amp; ISP)</span></li>
-                            <li><strong>Camera, Voice &amp; Notifications APIs</strong><span>Profile media capture, audio input, alerts &amp; clipboard</span></li>
-                            <li><strong>Google Identity Services</strong><span>Optional Google Sign-In &amp; translation</span></li>
+                            <li><strong>Supabase Cloud &amp; Auth</strong><span>Authentication, user profile &amp; saved
+                                    CVs</span></li>
+                            <li><strong>Supabase Realtime Presence</strong><span>Live online status &amp; active session
+                                    tracking</span></li>
+                            <li><strong>Browser GPS &amp; Reverse Geocoding</strong><span>OpenStreetMap Nominatim &amp;
+                                    BigDataCloud</span></li>
+                            <li><strong>IP Geo-Location Fallback</strong><span>ipwho.is / ipinfo.io / freeipapi (country
+                                    &amp; ISP)</span></li>
+                            <li><strong>Camera, Voice &amp; Notifications APIs</strong><span>Profile media capture,
+                                    audio input, alerts &amp; clipboard</span></li>
+                            <li><strong>Google Identity Services</strong><span>Optional Google Sign-In &amp;
+                                    translation</span></li>
                         </ul>
                     </div>
 
@@ -3548,7 +3597,8 @@
                                 </label>
                             </div>
                             <div class="privacy-acc-panel">
-                                Enables enhanced functionality and personalization such as remembered language, customizer fonts, colors, and tab state across reloads.
+                                Enables enhanced functionality and personalization such as remembered language,
+                                customizer fonts, colors, and tab state across reloads.
                             </div>
                         </div>
 
@@ -3565,7 +3615,8 @@
                                 </label>
                             </div>
                             <div class="privacy-acc-panel">
-                                Suggests tailored country-specific resume templates (Germany, Japan, UK, Portugal, etc.) matched to your profile preferences.
+                                Suggests tailored country-specific resume templates (Germany, Japan, UK, Portugal, etc.)
+                                matched to your profile preferences.
                             </div>
                         </div>
 
@@ -3582,7 +3633,8 @@
                                 </label>
                             </div>
                             <div class="privacy-acc-panel">
-                                Measures page responsiveness and Supabase database latency so we can keep resume generation fast and reliable.
+                                Measures page responsiveness and Supabase database latency so we can keep resume
+                                generation fast and reliable.
                             </div>
                         </div>
 
@@ -3600,7 +3652,8 @@
                                 </label>
                             </div>
                             <div class="privacy-acc-panel">
-                                Saves your live CV edits locally so refreshing the browser keeps your exact customizer progress without losing work.
+                                Saves your live CV edits locally so refreshing the browser keeps your exact customizer
+                                progress without losing work.
                             </div>
                         </div>
 
@@ -3609,8 +3662,10 @@
                             <div class="privacy-acc-row">
                                 <button type="button" class="privacy-acc-trigger" aria-expanded="false">
                                     <span class="privacy-acc-plus">+</span>
-                                    <span class="privacy-acc-title">Personalised templates and service development</span>
-                                    <span class="privacy-acc-sub">Resume layout insights &amp; quality improvements</span>
+                                    <span class="privacy-acc-title">Personalised templates and service
+                                        development</span>
+                                    <span class="privacy-acc-sub">Resume layout insights &amp; quality
+                                        improvements</span>
                                 </button>
                                 <label class="privacy-toggle" aria-label="Toggle Personalised Templates">
                                     <input type="checkbox" id="pref-toggle-personalisation" checked>
@@ -3618,7 +3673,8 @@
                                 </label>
                             </div>
                             <div class="privacy-acc-panel">
-                                Helps refine template presets, typography choices, and export reliability across desktop and mobile browsers.
+                                Helps refine template presets, typography choices, and export reliability across desktop
+                                and mobile browsers.
                             </div>
                         </div>
 
@@ -3636,7 +3692,9 @@
                                 </label>
                             </div>
                             <div class="privacy-acc-panel">
-                                Grants browser camera permission (<code>getUserMedia video</code>) for profile photo capture and visual verification tools. The camera indicator turns off immediately after verification.
+                                Grants browser camera permission (<code>getUserMedia video</code>) for profile photo
+                                capture and visual verification tools. The camera indicator turns off immediately after
+                                verification.
                             </div>
                         </div>
 
@@ -3654,7 +3712,8 @@
                                 </label>
                             </div>
                             <div class="privacy-acc-panel">
-                                Grants browser microphone permission (<code>getUserMedia audio</code>) for voice input, dictation, and interactive audio features across the platform.
+                                Grants browser microphone permission (<code>getUserMedia audio</code>) for voice input,
+                                dictation, and interactive audio features across the platform.
                             </div>
                         </div>
 
@@ -3672,7 +3731,8 @@
                                 </label>
                             </div>
                             <div class="privacy-acc-panel">
-                                Allows desktop and mobile browser notifications when your CV saves, exports, or account security events occur.
+                                Allows desktop and mobile browser notifications when your CV saves, exports, or account
+                                security events occur.
                             </div>
                         </div>
 
@@ -3682,7 +3742,8 @@
                                 <button type="button" class="privacy-acc-trigger" aria-expanded="false">
                                     <span class="privacy-acc-plus">+</span>
                                     <span class="privacy-acc-title">Clipboard &amp; file export access</span>
-                                    <span class="privacy-acc-sub">One-click resume text copy &amp; document download</span>
+                                    <span class="privacy-acc-sub">One-click resume text copy &amp; document
+                                        download</span>
                                 </button>
                                 <label class="privacy-toggle" aria-label="Toggle Clipboard Access">
                                     <input type="checkbox" id="pref-toggle-clipboardAccess" checked>
@@ -3690,7 +3751,8 @@
                                 </label>
                             </div>
                             <div class="privacy-acc-panel">
-                                Enables seamless copy-to-clipboard actions and file import/export for resumes and cover letters.
+                                Enables seamless copy-to-clipboard actions and file import/export for resumes and cover
+                                letters.
                             </div>
                         </div>
 
@@ -3699,7 +3761,8 @@
                             <div class="privacy-acc-row">
                                 <button type="button" class="privacy-acc-trigger" aria-expanded="false">
                                     <span class="privacy-acc-plus">+</span>
-                                    <span class="privacy-acc-title">Identify devices based on information actively requested</span>
+                                    <span class="privacy-acc-title">Identify devices based on information actively
+                                        requested</span>
                                     <span class="privacy-acc-sub">Live active session &amp; presence sync</span>
                                 </button>
                                 <label class="privacy-toggle" aria-label="Toggle Active Device Identification">
@@ -3708,7 +3771,8 @@
                                 </label>
                             </div>
                             <div class="privacy-acc-panel">
-                                Maintains real-time active browsing presence and IP/ISP verification while you use the website.
+                                Maintains real-time active browsing presence and IP/ISP verification while you use the
+                                website.
                             </div>
                         </div>
 
@@ -3722,7 +3786,8 @@
                                 <span class="privacy-always-active">Always Active</span>
                             </div>
                             <div class="privacy-acc-panel">
-                                Required for login authentication, account protection, and saving/loading your resume documents. Cannot be switched off.
+                                Required for login authentication, account protection, and saving/loading your resume
+                                documents. Cannot be switched off.
                             </div>
                         </div>
 
@@ -3732,12 +3797,14 @@
                                 <button type="button" class="privacy-acc-trigger" aria-expanded="false">
                                     <span class="privacy-acc-plus">+</span>
                                     <span class="privacy-acc-title">Use precise geolocation data</span>
-                                    <span class="privacy-acc-sub">GPS coordinates, city/area &amp; map verification</span>
+                                    <span class="privacy-acc-sub">GPS coordinates, city/area &amp; map
+                                        verification</span>
                                 </button>
                                 <span class="privacy-always-active">Always Active</span>
                             </div>
                             <div class="privacy-acc-panel">
-                                Always active to verify regional visa compliance, account security, and exact area/city formatting via <code>navigator.geolocation</code> and IP lookup.
+                                Always active to verify regional visa compliance, account security, and exact area/city
+                                formatting via <code>navigator.geolocation</code> and IP lookup.
                             </div>
                         </div>
 
@@ -3746,13 +3813,15 @@
                             <div class="privacy-acc-row">
                                 <button type="button" class="privacy-acc-trigger" aria-expanded="false">
                                     <span class="privacy-acc-plus">+</span>
-                                    <span class="privacy-acc-title">Ensure security, prevent and detect fraud, and fix errors</span>
+                                    <span class="privacy-acc-title">Ensure security, prevent and detect fraud, and fix
+                                        errors</span>
                                     <span class="privacy-acc-sub">Account &amp; API integrity protection</span>
                                 </button>
                                 <span class="privacy-always-active">Always Active</span>
                             </div>
                             <div class="privacy-acc-panel">
-                                Protects login endpoints, OTP verification, and database records against unauthorized access or abuse.
+                                Protects login endpoints, OTP verification, and database records against unauthorized
+                                access or abuse.
                             </div>
                         </div>
 
@@ -3767,7 +3836,8 @@
                                 <span class="privacy-always-active">Always Active</span>
                             </div>
                             <div class="privacy-acc-panel">
-                                Remembers your exact consent settings so you are not asked repeatedly on every page load.
+                                Remembers your exact consent settings so you are not asked repeatedly on every page
+                                load.
                             </div>
                         </div>
                     </div>
@@ -3778,7 +3848,8 @@
             <div class="privacy-modal-footer">
                 <div class="privacy-footer-btns">
                     <button type="button" id="btn-modal-reject-all" class="privacy-btn-solid">Reject All</button>
-                    <button type="button" id="btn-modal-confirm-choices" class="privacy-btn-solid">Confirm My Choices</button>
+                    <button type="button" id="btn-modal-confirm-choices" class="privacy-btn-solid">Confirm My
+                        Choices</button>
                 </div>
                 <div class="privacy-powered-by">
                     <span>Consent Manager</span>
@@ -3796,7 +3867,8 @@
     </div>
 
     <!-- Admin User Full Profile, CVs & Access Inspector Modal -->
-    <div id="admin-user-inspector-modal" class="admin-inspector-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="inspector-user-name">
+    <div id="admin-user-inspector-modal" class="admin-inspector-overlay hidden" role="dialog" aria-modal="true"
+        aria-labelledby="inspector-user-name">
         <div class="admin-inspector-card">
             <div class="admin-inspector-header">
                 <div class="admin-inspector-user-head">
@@ -3810,7 +3882,8 @@
                         <div id="inspector-user-timestamps" class="admin-inspector-dates"></div>
                     </div>
                 </div>
-                <button type="button" id="btn-close-user-inspector" class="admin-inspector-close" aria-label="Close">✕</button>
+                <button type="button" id="btn-close-user-inspector" class="admin-inspector-close"
+                    aria-label="Close">✕</button>
             </div>
 
             <div class="admin-inspector-body custom-scrollbar">
@@ -3850,7 +3923,8 @@
                         </label>
                     </div>
                     <div class="admin-inspector-ctrl-actions">
-                        <button type="button" id="btn-save-admin-user-controls" class="admin-inspector-save-btn">💾 Save Access Controls</button>
+                        <button type="button" id="btn-save-admin-user-controls" class="admin-inspector-save-btn">💾 Save
+                            Access Controls</button>
                         <span id="inspector-controls-status" class="admin-inspector-save-status"></span>
                     </div>
                 </div>
@@ -3867,7 +3941,7 @@
         </div>
     </div>
 
-    <script src="app.js?v=66.0"></script>
+    <script src="app.js?v=67.0"></script>
 </body>
 
 </html>
