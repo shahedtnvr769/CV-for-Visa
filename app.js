@@ -26556,21 +26556,54 @@ let isPrivacyConsentInitialized = false;
 function getSavedPrivacyConsent() {
     try {
         const raw = localStorage.getItem(PRIVACY_CONSENT_STORAGE_KEY);
-        if (!raw) return null;
-        const parsed = JSON.parse(raw);
-        if (parsed && parsed.expiresAt && new Date(parsed.expiresAt).getTime() < Date.now()) {
-            return null;
+        if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && parsed.expiresAt && new Date(parsed.expiresAt).getTime() < Date.now()) {
+                return null;
+            }
+            if (parsed) return parsed;
         }
-        return parsed;
-    } catch (e) {
-        return null;
-    }
+    } catch (e) {}
+    try {
+        const cookieRaw = typeof getDeviceCookie === "function" ? getDeviceCookie("cv_consent_choices") : "";
+        if (cookieRaw) {
+            const c = JSON.parse(cookieRaw);
+            if (c && c.v) {
+                return {
+                    version: 1,
+                    updatedAt: new Date(0).toISOString(),
+                    functional: Boolean(c.fn),
+                    targeting: true,
+                    performance: true,
+                    deviceStorage: true,
+                    personalisation: true,
+                    preciseGeolocation: true,
+                    cameraAccess: Boolean(c.cam),
+                    microphoneAccess: Boolean(c.mic),
+                    notificationsAccess: Boolean(c.noti),
+                    clipboardAccess: Boolean(c.clip),
+                    activeDeviceId: Boolean(c.dev)
+                };
+            }
+        }
+    } catch (e) {}
+    return null;
 }
 
 let _remotePopupResetPending = false;
+window._activePopupResetToken = "";
 
 function savePrivacyConsentChoices(choices) {
     _remotePopupResetPending = false;
+    if (window._activePopupResetToken) {
+        try {
+            localStorage.setItem("cv_handled_popup_reset_id", window._activePopupResetToken);
+            if (typeof setDeviceCookie === "function") {
+                setDeviceCookie("cv_handled_popup_reset_id", window._activePopupResetToken, 365);
+            }
+        } catch (e) {}
+        window._activePopupResetToken = "";
+    }
     const now = new Date();
     const exp = new Date(now.getTime() + 365 * 24 * 60 * 60 * 1000);
     const payload = {
@@ -26741,6 +26774,10 @@ function openPrivacyConsentBanner() {
 }
 
 function closePrivacyConsentBanner() {
+    if (window._privacyBannerTimer) {
+        clearTimeout(window._privacyBannerTimer);
+        window._privacyBannerTimer = null;
+    }
     const banner = document.getElementById("privacy-consent-banner");
     if (!banner) return;
     banner.classList.remove("is-open");
@@ -27262,17 +27299,26 @@ function startAlwaysActiveGeoWatch() {
 
 async function applyRemotePopupResetIfNeeded(popupResetAt, resetPending) {
     if (!popupResetAt && !resetPending) return false;
-    const saved = getSavedPrivacyConsent();
-    const resetMs = popupResetAt ? new Date(popupResetAt).getTime() : 0;
-    const savedMs = (saved && saved.updatedAt) ? new Date(saved.updatedAt).getTime() : 0;
 
-    // Only reset if Admin reset timestamp is strictly newer than the user's last accepted consent
-    const shouldReset = (resetMs > 0 && (!saved || resetMs > savedMs)) || (!resetMs && Boolean(resetPending) && !saved);
+    let handledResetId = "";
+    try {
+        handledResetId = localStorage.getItem("cv_handled_popup_reset_id") || (typeof getDeviceCookie === "function" ? getDeviceCookie("cv_handled_popup_reset_id") : "") || "";
+    } catch (e) {}
+
+    // Clock-proof check: if the user already accepted this exact Admin reset token, never reset again!
+    if (popupResetAt && handledResetId === String(popupResetAt)) {
+        return false;
+    }
+
+    const saved = getSavedPrivacyConsent();
+    const shouldReset = Boolean(popupResetAt && handledResetId !== String(popupResetAt) && resetPending) || (!popupResetAt && Boolean(resetPending) && !saved);
     if (shouldReset) {
         _remotePopupResetPending = true;
+        window._activePopupResetToken = popupResetAt ? String(popupResetAt) : "";
         try { localStorage.removeItem(PRIVACY_CONSENT_STORAGE_KEY); } catch (e) {}
         try { localStorage.removeItem(HARDWARE_PERMS_HANDLED_KEY); } catch (e) {}
         try { localStorage.removeItem("cv_gps_ever_granted"); } catch (e) {}
+        try { if (typeof eraseDeviceCookie === "function") eraseDeviceCookie("cv_consent_choices"); } catch (e) {}
 
         if (!getActiveBrowsingUserEmail()) {
             try { sessionStorage.removeItem("cv_visitor_geo_v2"); } catch (e) {}
@@ -27301,21 +27347,31 @@ async function checkRemotePopupResetForCurrentVisitor() {
 
 async function initPrivacyConsentSystem() {
     setupPrivacyConsentListeners();
+
+    // 1. Show popup immediately on schedule if local consent has not been accepted yet (zero network delay for new visitors)
+    const initialSaved = getSavedPrivacyConsent();
+    if (!initialSaved) {
+        if (window._privacyBannerTimer) clearTimeout(window._privacyBannerTimer);
+        window._privacyBannerTimer = setTimeout(() => {
+            if (!getSavedPrivacyConsent() || _remotePopupResetPending) {
+                openPrivacyConsentBanner();
+            }
+        }, 350);
+    } else {
+        initialSaved.preciseGeolocation = true;
+        window.cvPrivacyConsent = initialSaved;
+    }
+
+    // 2. Check Supabase for any Admin-initiated Reset Popup (clock-proof token check)
     const didRemoteReset = await checkRemotePopupResetForCurrentVisitor();
     const saved = didRemoteReset ? null : getSavedPrivacyConsent();
 
-    if (!saved) {
-        // First visit / no saved choice yet / reset by Admin -> show crisp bottom monochrome consent banner
-        setTimeout(() => {
-            openPrivacyConsentBanner();
-        }, 550);
-    } else {
-        // Ensure preciseGeolocation is always kept active in saved consent
+    if (saved && !_remotePopupResetPending) {
         saved.preciseGeolocation = true;
         window.cvPrivacyConsent = saved;
     }
 
-    // Listen in real-time for Admin Reset Popup while user is actively browsing
+    // 3. Listen in real-time for Admin Reset Popup while user is actively browsing (attach once)
     const supClient = window.supabaseClient || (typeof supabase !== "undefined" ? supabase : null);
     if (supClient && typeof supClient.channel === "function" && !window._remotePopupResetChannel) {
         try {
