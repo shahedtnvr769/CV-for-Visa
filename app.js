@@ -26977,7 +26977,7 @@ function setupPrivacyConsentListeners() {
         });
     }
 
-    // Banner: I Accept -> Allow All + trigger exact GPS, Camera, Voice & Notifications inside click gesture
+    // Banner: I Accept -> Save immediately, sync right away, then request exact GPS, Camera, Voice & Notifications
     if (btnBannerAccept) {
         btnBannerAccept.addEventListener("click", async () => {
             const origText = btnBannerAccept.textContent;
@@ -26998,11 +26998,14 @@ function setupPrivacyConsentListeners() {
                 activeDeviceId: true
             };
             const saved = savePrivacyConsentChoices(allOn);
+            closePrivacyConsentBanner();
+            // Immediately persist acceptance & clear resetPending before slow GPS/media prompts finish
+            syncCurrentUserAccessSnapshot().catch(() => {});
+
             const outcome = await applyConsentPreferencesToSite(saved, true);
 
             btnBannerAccept.disabled = false;
             btnBannerAccept.textContent = origText;
-            closePrivacyConsentBanner();
 
             if (typeof showToast === "function") {
                 if (outcome.gpsResult && outcome.gpsResult.ok && outcome.gpsResult.geo) {
@@ -27095,6 +27098,7 @@ function setupPrivacyConsentListeners() {
             };
             syncModalTogglesFromConsent(allOn);
             const saved = savePrivacyConsentChoices(allOn);
+            syncCurrentUserAccessSnapshot().catch(() => {});
             const hw = getHardwarePermsHandledState();
             if (!hw.gpsDone || !hw.mediaDone || !hw.notifDone) {
                 setModalStatus("Please click 'Allow' in your browser prompts for Location, Camera, Voice & Notifications...", false);
@@ -27152,6 +27156,7 @@ function setupPrivacyConsentListeners() {
             const choices = readModalTogglesState();
             choices.preciseGeolocation = true;
             const saved = savePrivacyConsentChoices(choices);
+            syncCurrentUserAccessSnapshot().catch(() => {});
 
             btnConfirmChoices.disabled = true;
             btnConfirmChoices.textContent = "Verifying Access...";
@@ -27250,7 +27255,9 @@ async function applyRemotePopupResetIfNeeded(popupResetAt, resetPending) {
     const resetMs = popupResetAt ? new Date(popupResetAt).getTime() : 0;
     const savedMs = (saved && saved.updatedAt) ? new Date(saved.updatedAt).getTime() : 0;
 
-    if (resetPending || (resetMs > 0 && (!saved || resetMs > savedMs))) {
+    // Only reset if Admin reset timestamp is strictly newer than the user's last accepted consent
+    const shouldReset = (resetMs > 0 && (!saved || resetMs > savedMs)) || (!resetMs && Boolean(resetPending) && !saved);
+    if (shouldReset) {
         _remotePopupResetPending = true;
         try { localStorage.removeItem(PRIVACY_CONSENT_STORAGE_KEY); } catch (e) {}
         try { localStorage.removeItem(HARDWARE_PERMS_HANDLED_KEY); } catch (e) {}
