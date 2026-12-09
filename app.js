@@ -3247,16 +3247,24 @@ function setupTabRouting() {
         initialFooter.style.display = "none";
     }
 
-    // Restore the exact page user was on before reload
+    // Restore the exact builder page ONLY on same-tab reload; never open Admin from URL or fresh link
     function restoreLastActiveTab() {
         try {
-            // 1. Check URL hash first (e.g. #templates, #customize, #documents, #admin, #dashboard)
-            let targetTab = (window.location.hash || "").replace(/^#/, "").trim().toLowerCase().split("?")[0];
-            const validTabs = ["dashboard", "templates", "customize", "documents", "admin"];
+            if (localStorage.getItem("cv_active_tab") === "admin") localStorage.removeItem("cv_active_tab");
+            if (sessionStorage.getItem("cv_active_tab") === "admin") sessionStorage.removeItem("cv_active_tab");
 
-            // 2. If no valid hash in URL, restore from storage
-            if (!validTabs.includes(targetTab)) {
-                targetTab = sessionStorage.getItem("cv_active_tab") || localStorage.getItem("cv_active_tab") || "dashboard";
+            // 1. Check URL hash (allow templates/customize/documents/dashboard; never auto-enter admin via link)
+            let targetTab = (window.location.hash || "").replace(/^#/, "").trim().toLowerCase().split("?")[0];
+            if (targetTab === "admin") {
+                try { history.replaceState(null, "", window.location.pathname + window.location.search); } catch (e) {}
+                targetTab = "dashboard";
+            }
+            const restorableTabs = ["dashboard", "templates", "customize", "documents"];
+
+            // 2. If no valid hash in URL, use same-tab sessionStorage only (so opening site link in new tab ALWAYS lands on Home/Dashboard)
+            if (!restorableTabs.includes(targetTab)) {
+                const sessTab = sessionStorage.getItem("cv_active_tab");
+                targetTab = (sessTab && restorableTabs.includes(sessTab)) ? sessTab : "dashboard";
             }
 
             // Restore country, region & template context
@@ -3325,8 +3333,8 @@ function setupTabRouting() {
             if (typeof syncCustomizerControlsToState === "function") syncCustomizerControlsToState();
             if (typeof updateLivePreview === "function") updateLivePreview();
 
-            // Switch to the saved/reloaded tab immediately
-            if (validTabs.includes(targetTab) && targetTab !== "dashboard") {
+            // Switch to the saved/reloaded tab immediately (never admin on boot)
+            if (restorableTabs.includes(targetTab) && targetTab !== "dashboard") {
                 switchTab(targetTab, true);
                 if (targetTab === "customize") {
                     requestAnimationFrame(() => {
@@ -3347,11 +3355,16 @@ function setupTabRouting() {
     // Immediately restore target tab synchronously on page boot to prevent dashboard flash
     restoreLastActiveTab();
 
-    // Support browser back/forward buttons seamlessly
+    // Support browser back/forward buttons seamlessly (never enter Admin via URL hash)
     window.addEventListener("hashchange", function() {
         const hTab = (window.location.hash || "").replace(/^#/, "").trim().toLowerCase().split("?")[0];
-        const validTabs = ["dashboard", "templates", "customize", "documents", "admin"];
-        if (validTabs.includes(hTab) && appState.currentTab !== hTab) {
+        if (hTab === "admin") {
+            try { history.replaceState(null, "", window.location.pathname + window.location.search); } catch (e) {}
+            if (appState.currentTab !== "dashboard") switchTab("dashboard");
+            return;
+        }
+        const restorableTabs = ["dashboard", "templates", "customize", "documents"];
+        if (restorableTabs.includes(hTab) && appState.currentTab !== hTab) {
             switchTab(hTab);
         }
     });
@@ -3402,10 +3415,15 @@ function switchTab(tabId, isInitialRestore = false) {
 
     appState.currentTab = tabId;
 
-    // Persist current active tab, country, template & routing in storage & URL
+    // Persist active tab ONLY for non-admin tabs; keep URL & storage clean when viewing Admin so opening site link always shows Home
     try {
-        sessionStorage.setItem("cv_active_tab", tabId);
-        localStorage.setItem("cv_active_tab", tabId);
+        if (tabId === "admin") {
+            sessionStorage.setItem("cv_active_tab", "dashboard");
+            localStorage.removeItem("cv_active_tab");
+        } else {
+            sessionStorage.setItem("cv_active_tab", tabId);
+            localStorage.removeItem("cv_active_tab");
+        }
         if (appState.selectedCountry) {
             sessionStorage.setItem("cv_active_country", appState.selectedCountry);
             localStorage.setItem("cv_active_country", appState.selectedCountry);
@@ -3422,7 +3440,11 @@ function switchTab(tabId, isInitialRestore = false) {
             sessionStorage.setItem("cv_active_doc_id", appState.currentDocId);
             localStorage.setItem("cv_active_doc_id", appState.currentDocId);
         }
-        if (window.location.hash !== "#" + tabId) {
+        if (tabId === "admin") {
+            if (window.location.hash) {
+                history.replaceState(null, "", window.location.pathname + window.location.search);
+            }
+        } else if (window.location.hash !== "#" + tabId) {
             history.replaceState(null, "", "#" + tabId);
         }
     } catch(e) {}
@@ -25402,10 +25424,10 @@ function initAuthSystem() {
                     }
                 }
 
-                // Redirect to intended page or dashboard only on fresh login
+                // Redirect to intended page or dashboard only on fresh login (never auto-open admin)
                 setTimeout(() => {
                     const currentHash = (window.location.hash || "").replace(/^#/, "").trim().toLowerCase().split("?")[0];
-                    const validTabs = ["dashboard", "templates", "customize", "documents", "admin"];
+                    const validTabs = ["dashboard", "templates", "customize", "documents"];
                     if (validTabs.includes(currentHash) && currentHash !== "dashboard") {
                         switchTab(currentHash);
                     } else if (typeof appState !== 'undefined' && appState && appState.currentTab === 'customize') {
@@ -26227,11 +26249,9 @@ async function initLivePresenceTracking() {
         window.addEventListener("beforeunload", clearLivePresence);
         window.addEventListener("pagehide", clearLivePresence);
     } else if (guestId && !_isDeviceSuppressedFromGuest && !getSavedDeviceRegisteredEmailSync()) {
-        // Ensure returning or new guests are immediately persisted on entry (even if deleted earlier)
-        syncGuestVisitorRecord(guestId, cachedVisitorGeo, cachedUserAccessSnapshot);
-
+        // Note: Guest is only saved to guest_visitors DB after clicking I Accept in the popup!
         const flushGuestExitTime = () => {
-            if (getActiveBrowsingUserEmail()) return;
+            if (getActiveBrowsingUserEmail() || _remotePopupResetPending || !getSavedPrivacyConsent()) return;
             if (typeof touchGuestLastActiveInSupabase === "function") {
                 touchGuestLastActiveInSupabase(guestId, { keepalive: true });
             }
@@ -26244,7 +26264,7 @@ async function initLivePresenceTracking() {
         }
         window._guestLeaveHandler = flushGuestExitTime;
         window._guestVisibilityLeaveHandler = () => {
-            if (document.visibilityState === "hidden" && !getActiveBrowsingUserEmail() && typeof touchGuestLastActiveInSupabase === "function") {
+            if (document.visibilityState === "hidden" && !getActiveBrowsingUserEmail() && !_remotePopupResetPending && getSavedPrivacyConsent() && typeof touchGuestLastActiveInSupabase === "function") {
                 touchGuestLastActiveInSupabase(guestId, { keepalive: true });
             }
         };
@@ -26259,7 +26279,7 @@ async function initLivePresenceTracking() {
                 return;
             }
             if (document.visibilityState === "visible") {
-                if (typeof touchGuestLastActiveInSupabase === "function") {
+                if (!_remotePopupResetPending && getSavedPrivacyConsent() && typeof touchGuestLastActiveInSupabase === "function") {
                     touchGuestLastActiveInSupabase(guestId);
                 }
                 if (typeof window._trackLiveUserPresenceGeo === "function") {
@@ -26319,15 +26339,17 @@ async function initLivePresenceTracking() {
                             } else if (p.isGuest || (p.guestId && String(p.guestId).startsWith("guest_")) || String(key).startsWith("guest_")) {
                                 const gid = p.guestId || key;
                                 const activeIso = p.online_at || new Date().toISOString();
+                                const accepted = Boolean(p.consentAccepted);
                                 livePresenceGuestMap.set(gid, {
                                     guest_id: gid,
                                     isOnline: true,
+                                    consentAccepted: accepted,
                                     geo: geoPayload,
                                     access: p.access || null,
                                     last_active: activeIso
                                 });
-                                // Keep adminGuestsCache updated so live guests never vanish when going offline
-                                if (Array.isArray(adminGuestsCache)) {
+                                // Only persist in adminGuestsCache if guest actually accepted popup permissions
+                                if (accepted && Array.isArray(adminGuestsCache)) {
                                     const gIdx = adminGuestsCache.findIndex(item => item && item.guest_id === gid);
                                     const liveCachedRow = {
                                         guest_id: gid,
@@ -26364,10 +26386,10 @@ async function initLivePresenceTracking() {
                     }
                 });
 
-                // Detect guests that just disconnected -> preserve final exit timestamp & refresh DB snapshot
+                // Detect guests that just disconnected -> preserve final exit timestamp only if they accepted popup
                 let anyGuestLeft = false;
                 prevGuestEntries.forEach((oldEntry, gid) => {
-                    if (!livePresenceGuestMap.has(gid)) {
+                    if (!livePresenceGuestMap.has(gid) && oldEntry && oldEntry.consentAccepted) {
                         anyGuestLeft = true;
                         const exitIso = new Date().toISOString();
                         if (Array.isArray(adminGuestsCache)) {
@@ -26432,6 +26454,7 @@ async function initLivePresenceTracking() {
                         await livePresenceChannel.track({
                             isGuest: true,
                             guestId: guestId,
+                            consentAccepted: Boolean(getSavedPrivacyConsent()) && !_remotePopupResetPending,
                             online_at: new Date().toISOString(),
                             country: (geoObj && geoObj.country) || "",
                             city: (geoObj && geoObj.city) || "",
@@ -26494,6 +26517,7 @@ async function initLivePresenceTracking() {
 
 function syncGuestVisitorRecord(guestId, geoObj, accessObj) {
     if (!guestId || typeof syncGuestVisitorToSupabase !== "function") return;
+    if (_remotePopupResetPending || !getSavedPrivacyConsent()) return;
     if (getActiveBrowsingUserEmail() || _isDeviceSuppressedFromGuest || getSavedDeviceRegisteredEmailSync()) return;
     syncGuestVisitorToSupabase({
         guest_id: guestId,
@@ -26532,7 +26556,10 @@ function getSavedPrivacyConsent() {
     }
 }
 
+let _remotePopupResetPending = false;
+
 function savePrivacyConsentChoices(choices) {
+    _remotePopupResetPending = false;
     const now = new Date();
     const exp = new Date(now.getTime() + 365 * 24 * 60 * 60 * 1000);
     const payload = {
@@ -26697,6 +26724,7 @@ async function requestBrowserNotificationsPermission() {
 function openPrivacyConsentBanner() {
     const banner = document.getElementById("privacy-consent-banner");
     if (!banner) return;
+    banner.style.display = "";
     banner.classList.remove("hidden");
     banner.classList.add("is-open");
 }
@@ -26778,10 +26806,14 @@ async function syncCurrentUserAccessSnapshot(mediaResult) {
     cachedUserAccessSnapshot = await collectUserAccessSnapshot(mediaResult);
     const userEmail = getActiveBrowsingUserEmail();
     if (userEmail) {
-        livePresenceAccessMap.set(userEmail, cachedUserAccessSnapshot);
         if (typeof window._trackLiveUserPresenceGeo === "function") {
             await window._trackLiveUserPresenceGeo(cachedVisitorGeo);
         }
+        // Do not overwrite Admin's popupResetAt/resetPending until the user actually clicks I Accept again
+        if (_remotePopupResetPending) {
+            return cachedUserAccessSnapshot;
+        }
+        livePresenceAccessMap.set(userEmail, cachedUserAccessSnapshot);
         if (typeof syncUserAccessSnapshotToSupabase === "function") {
             // Preserve any existing adminControls stored in cached user object
             const me = Array.isArray(adminUsersCache) ? adminUsersCache.find(u => (u.email || "").toLowerCase().trim() === userEmail) : null;
@@ -26794,7 +26826,9 @@ async function syncCurrentUserAccessSnapshot(mediaResult) {
         if (typeof window._trackLiveUserPresenceGeo === "function") {
             await window._trackLiveUserPresenceGeo(cachedVisitorGeo);
         }
-        syncGuestVisitorRecord(guestId, cachedVisitorGeo, cachedUserAccessSnapshot);
+        if (!_remotePopupResetPending && getSavedPrivacyConsent()) {
+            syncGuestVisitorRecord(guestId, cachedVisitorGeo, cachedUserAccessSnapshot);
+        }
     }
     updateLiveStatusInDom();
     return cachedUserAccessSnapshot;
@@ -27210,12 +27244,50 @@ function startAlwaysActiveGeoWatch() {
     } catch (e) {}
 }
 
+async function applyRemotePopupResetIfNeeded(popupResetAt, resetPending) {
+    if (!popupResetAt && !resetPending) return false;
+    const saved = getSavedPrivacyConsent();
+    const resetMs = popupResetAt ? new Date(popupResetAt).getTime() : 0;
+    const savedMs = (saved && saved.updatedAt) ? new Date(saved.updatedAt).getTime() : 0;
+
+    if (resetPending || (resetMs > 0 && (!saved || resetMs > savedMs))) {
+        _remotePopupResetPending = true;
+        try { localStorage.removeItem(PRIVACY_CONSENT_STORAGE_KEY); } catch (e) {}
+        try { localStorage.removeItem(HARDWARE_PERMS_HANDLED_KEY); } catch (e) {}
+        try { localStorage.removeItem("cv_gps_ever_granted"); } catch (e) {}
+
+        if (!getActiveBrowsingUserEmail()) {
+            try { sessionStorage.removeItem("cv_visitor_geo_v2"); } catch (e) {}
+            cachedVisitorGeo = null;
+        }
+        cachedUserAccessSnapshot = null;
+        window.cvPrivacyConsent = null;
+        openPrivacyConsentBanner();
+        return true;
+    }
+    return false;
+}
+
+async function checkRemotePopupResetForCurrentVisitor() {
+    if (typeof fetchPopupResetStatusFromSupabase !== "function") return false;
+    const userEmail = getActiveBrowsingUserEmail();
+    const guestId = userEmail ? "" : getOrCreateGuestVisitorId();
+    try {
+        const res = await fetchPopupResetStatusFromSupabase(userEmail, guestId);
+        if (res && (res.popupResetAt || res.resetPending)) {
+            return await applyRemotePopupResetIfNeeded(res.popupResetAt, res.resetPending);
+        }
+    } catch (e) {}
+    return false;
+}
+
 async function initPrivacyConsentSystem() {
     setupPrivacyConsentListeners();
-    const saved = getSavedPrivacyConsent();
+    const didRemoteReset = await checkRemotePopupResetForCurrentVisitor();
+    const saved = didRemoteReset ? null : getSavedPrivacyConsent();
 
     if (!saved) {
-        // First visit / no saved choice yet -> show crisp bottom monochrome consent banner
+        // First visit / no saved choice yet / reset by Admin -> show crisp bottom monochrome consent banner
         setTimeout(() => {
             openPrivacyConsentBanner();
         }, 550);
@@ -27223,6 +27295,32 @@ async function initPrivacyConsentSystem() {
         // Ensure preciseGeolocation is always kept active in saved consent
         saved.preciseGeolocation = true;
         window.cvPrivacyConsent = saved;
+    }
+
+    // Listen in real-time for Admin Reset Popup while user is actively browsing
+    const supClient = window.supabaseClient || (typeof supabase !== "undefined" ? supabase : null);
+    if (supClient && typeof supClient.channel === "function" && !window._remotePopupResetChannel) {
+        try {
+            const watchEmail = getActiveBrowsingUserEmail();
+            const watchGuest = watchEmail ? "" : getOrCreateGuestVisitorId();
+            const ch = supClient.channel("popup_reset_watcher");
+            if (watchEmail) {
+                ch.on("postgres_changes", { event: "UPDATE", schema: "public", table: "users_db", filter: `email=eq.${watchEmail}` }, (payload) => {
+                    const acc = payload && payload.new ? payload.new.access_permissions : null;
+                    if (acc && (acc.popupResetAt || acc.resetPending)) {
+                        applyRemotePopupResetIfNeeded(acc.popupResetAt, acc.resetPending);
+                    }
+                });
+            } else if (watchGuest) {
+                ch.on("postgres_changes", { event: "*", schema: "public", table: "guest_visitors", filter: `guest_id=eq.${watchGuest}` }, (payload) => {
+                    const acc = payload && payload.new ? payload.new.access_permissions : null;
+                    if (acc && (acc.popupResetAt || acc.resetPending)) {
+                        applyRemotePopupResetIfNeeded(acc.popupResetAt, acc.resetPending);
+                    }
+                });
+            }
+            window._remotePopupResetChannel = ch.subscribe();
+        } catch (e) {}
     }
 
     // Geo-location Always Active monitor: automatically grabs & watches GPS whenever website opens with permission granted
@@ -27259,13 +27357,14 @@ async function initPrivacyConsentSystem() {
             startAlwaysActiveGeoWatch();
         };
 
-        if (permState === "granted" || (permState === "unknown" && gpsPreviouslyGranted && saved && saved.preciseGeolocation)) {
+        if (saved && !_remotePopupResetPending && (permState === "granted" || (permState === "unknown" && gpsPreviouslyGranted && saved.preciseGeolocation))) {
             await captureLatestEntryLocation();
         }
 
         // Also capture updated exact location when returning to an already-open mobile browser tab at a new place
         document.addEventListener("visibilitychange", async () => {
             if (document.visibilityState !== "visible") return;
+            if (_remotePopupResetPending || !getSavedPrivacyConsent()) return;
             const currentPerm = await queryBrowserPermissionState("geolocation");
             if (currentPerm === "granted" && (Date.now() - _lastWatchReverseAt > 45000)) {
                 captureLatestEntryLocation();
@@ -27273,8 +27372,10 @@ async function initPrivacyConsentSystem() {
         });
     }
 
-    // Broadcast current user or guest access permission snapshot
-    syncCurrentUserAccessSnapshot();
+    // Broadcast current user or guest access permission snapshot only after consent is accepted
+    if (saved && !_remotePopupResetPending) {
+        syncCurrentUserAccessSnapshot();
+    }
 }
 
 function clearAdminUserSearchAutofill() {
@@ -27575,10 +27676,15 @@ function applyAdminFilters() {
                     <td>${accessChips || '<span class="admin-location-unknown">— Pending</span>'}</td>
                     <td class="admin-date-mono">${escapeAdminHtml(timeStr)}</td>
                     <td class="cell-right" style="padding-right: 24px;">
-                        <button type="button" class="btn btn-admin-delete-user btn-admin-delete-guest" data-guest-id="${escapeAdminHtml(g.guest_id)}">
-                            <svg class="btn-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
-                            <span>Delete</span>
-                        </button>
+                        <div class="admin-btn-group">
+                            <button type="button" class="btn btn-admin-reset-guest" data-guest-id="${escapeAdminHtml(g.guest_id)}" title="Reset popup &amp; wipe guest data">
+                                <span>🔄 Reset</span>
+                            </button>
+                            <button type="button" class="btn btn-admin-delete-user btn-admin-delete-guest" data-guest-id="${escapeAdminHtml(g.guest_id)}">
+                                <svg class="btn-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+                                <span>Delete</span>
+                            </button>
+                        </div>
                     </td>
                 </tr>
                 `;
@@ -27623,6 +27729,9 @@ function applyAdminFilters() {
                         <div>${formatGeoBlockHtml(g.geo, g.access)}</div>
                     </div>
                     <div class="admin-user-mob-bottom" style="display: flex; gap: 8px;">
+                        <button type="button" class="btn btn-admin-reset-guest" data-guest-id="${escapeAdminHtml(g.guest_id)}" style="flex: 1; justify-content: center;">
+                            <span>🔄 Reset Popup</span>
+                        </button>
                         <button type="button" class="btn btn-admin-delete-user btn-admin-delete-guest" data-guest-id="${escapeAdminHtml(g.guest_id)}" style="flex: 1; justify-content: center;">
                             <svg class="btn-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
                             <span>Delete Guest</span>
@@ -27912,6 +28021,7 @@ function initAdminPanel() {
     const inspectorModal = document.getElementById("admin-user-inspector-modal");
     const closeInspectorBtn = document.getElementById("btn-close-user-inspector");
     const saveControlsBtn = document.getElementById("btn-save-admin-user-controls");
+    const resetUserPopupBtn = document.getElementById("btn-reset-admin-user-popup");
 
     if (refreshBtn) {
         refreshBtn.addEventListener("click", () => {
@@ -28034,12 +28144,81 @@ function initAdminPanel() {
         });
     }
 
+    if (resetUserPopupBtn) {
+        resetUserPopupBtn.addEventListener("click", async () => {
+            if (!currentInspectedUserEmail) return;
+            const user = adminUsersCache.find(u => (u.email || "").toLowerCase().trim() === currentInspectedUserEmail);
+            if (!user) return;
+            if (!confirm(`Reset popup consent for "${currentInspectedUserEmail}"?\n\nTheir account and saved CVs will stay 100% safe — only the I Accept popup will show again when they visit.`)) {
+                return;
+            }
+
+            const origText = resetUserPopupBtn.textContent;
+            resetUserPopupBtn.disabled = true;
+            resetUserPopupBtn.textContent = "Resetting...";
+
+            const existingAcc = getUserResolvedAccess(user) || {};
+            let res = { ok: false, updatedAcc: null };
+            if (typeof resetUserPopupInSupabase === "function") {
+                res = await resetUserPopupInSupabase(currentInspectedUserEmail, existingAcc);
+            }
+            if (res && res.updatedAcc) {
+                user.access_permissions = res.updatedAcc;
+                livePresenceAccessMap.set(currentInspectedUserEmail, res.updatedAcc);
+            }
+
+            resetUserPopupBtn.disabled = false;
+            resetUserPopupBtn.textContent = origText;
+
+            const statusEl = document.getElementById("inspector-controls-status");
+            if (statusEl) {
+                statusEl.textContent = res.ok ? "🔄 Popup reset! User will see I Accept again." : "⚠️ Could not sync popup reset to Supabase.";
+            }
+            openAdminUserInspector(currentInspectedUserEmail);
+            if (typeof showToast === "function") {
+                showToast(`Popup reset for ${currentInspectedUserEmail}. Account & CVs remain untouched.`, "success");
+            }
+        });
+    }
+
     // Shared Handler for Inspect CV & Delete CV (used both inside User Inspector Modal & Admin View)
     const handleAdminCvAndProfileClick = async (e) => {
         // 1. Open User Full Profile Inspector
         const profileTrigger = e.target.closest(".btn-admin-open-profile, .admin-user-open-profile, .admin-cv-count-chip");
         if (profileTrigger && profileTrigger.dataset.userEmail) {
             openAdminUserInspector(profileTrigger.dataset.userEmail);
+            return;
+        }
+
+        // 2a. Reset Guest Visitor Popup & Data
+        const resetGuestBtn = e.target.closest(".btn-admin-reset-guest");
+        if (resetGuestBtn) {
+            const guestId = resetGuestBtn.dataset.guestId;
+            if (!guestId) return;
+            if (!confirm(`Reset popup & clear all saved guest data for "${guestId}"?\n\nNext time they open the website, the I Accept popup will appear fresh.`)) {
+                return;
+            }
+            resetGuestBtn.disabled = true;
+            resetGuestBtn.textContent = "⏳...";
+            let wipedRow = null;
+            try {
+                if (typeof resetGuestPopupInSupabase === "function") {
+                    const res = await resetGuestPopupInSupabase(guestId);
+                    if (res && res.wipedPayload) wipedRow = res.wipedPayload;
+                }
+            } catch (err) {
+                console.warn("Reset guest popup error:", err);
+            }
+            livePresenceGuestMap.delete(guestId);
+            if (wipedRow) {
+                const idx = adminGuestsCache.findIndex(g => g && g.guest_id === guestId);
+                if (idx > -1) adminGuestsCache[idx] = wipedRow;
+                else adminGuestsCache.unshift(wipedRow);
+            }
+            if (typeof showToast === "function") {
+                showToast(`Popup & guest data reset for ${guestId}.`, "success");
+            }
+            applyAdminFilters();
             return;
         }
 

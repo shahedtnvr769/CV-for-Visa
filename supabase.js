@@ -1057,6 +1057,128 @@ async function isGuestIdLinkedToRegisteredUserInSupabase(guestId) {
 }
 
 /**
+ * Reset a Registered User's popup consent & permission status in Supabase without touching their account, profile, or CVs.
+ */
+async function resetUserPopupInSupabase(email, existingAcc) {
+    if (!email) return { ok: false };
+    const cleanEmail = email.toLowerCase().trim();
+    const resetAt = new Date().toISOString();
+    const prev = existingAcc && typeof existingAcc === "object" ? existingAcc : {};
+    const updatedAcc = {
+        gps: "prompt",
+        camera: "prompt",
+        mic: "prompt",
+        notifications: "default",
+        clipboard: false,
+        device: prev.device || "",
+        adminControls: prev.adminControls || {
+            allowGps: true,
+            allowCamera: true,
+            allowVoice: true,
+            allowNotifications: true,
+            allowCvExport: true
+        },
+        convertedGuestId: prev.convertedGuestId || "",
+        locationMeta: null,
+        popupResetAt: resetAt,
+        resetPending: true,
+        updatedAt: resetAt
+    };
+    const ok = await syncUserAccessSnapshotToSupabase(cleanEmail, updatedAcc);
+    return { ok, resetAt, updatedAcc };
+}
+
+/**
+ * Reset a Guest Visitor's popup & clear all their stored guest location/access data so they start fresh on next visit.
+ */
+async function resetGuestPopupInSupabase(guestId) {
+    if (!guestId) return { ok: false };
+    const resetAt = new Date().toISOString();
+    const wipedPayload = {
+        guest_id: guestId,
+        country: "",
+        city: "",
+        full_address: "",
+        region: "",
+        country_code: "",
+        postal: "",
+        ip_address: "",
+        isp: "",
+        latitude: null,
+        longitude: null,
+        geo_source: "",
+        accuracy: null,
+        device_label: "",
+        access_permissions: { popupResetAt: resetAt, resetPending: true },
+        last_active: resetAt
+    };
+
+    try {
+        let list = JSON.parse(localStorage.getItem("cv_guest_visitors_cache") || "[]");
+        if (!Array.isArray(list)) list = [];
+        const idx = list.findIndex(g => g && g.guest_id === guestId);
+        if (idx > -1) list[idx] = wipedPayload;
+        else list.unshift(wipedPayload);
+        localStorage.setItem("cv_guest_visitors_cache", JSON.stringify(list));
+    } catch (e) { }
+
+    if (!_hasGuestVisitorsTable) return { ok: true, resetAt, wipedPayload };
+    try {
+        if (supabase) {
+            const { error } = await supabase
+                .from("guest_visitors")
+                .upsert(wipedPayload, { onConflict: "guest_id" });
+            if (!error) return { ok: true, resetAt, wipedPayload };
+        }
+        const res = await fetch(`${SUPABASE_URL}/rest/v1/guest_visitors?on_conflict=guest_id`, {
+            method: "POST",
+            headers: {
+                apikey: SUPABASE_ANON_KEY,
+                Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+                "Content-Type": "application/json",
+                Prefer: "resolution=merge-duplicates,return=minimal"
+            },
+            body: JSON.stringify(wipedPayload)
+        });
+        return { ok: res.ok, resetAt, wipedPayload };
+    } catch (e) { }
+    return { ok: false, resetAt, wipedPayload };
+}
+
+/**
+ * Fetch remote popupResetAt / resetPending flag for the current logged-in user or guest visitor.
+ */
+async function fetchPopupResetStatusFromSupabase(userEmail, guestId) {
+    try {
+        if (userEmail && _usersDbHasAccessCol) {
+            const cleanEmail = userEmail.toLowerCase().trim();
+            const res = await fetch(`${SUPABASE_URL}/rest/v1/users_db?email=eq.${encodeURIComponent(cleanEmail)}&select=access_permissions&limit=1`, {
+                headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` }
+            });
+            if (res.ok) {
+                const rows = await res.json();
+                const acc = rows && rows[0] && rows[0].access_permissions ? rows[0].access_permissions : null;
+                if (acc && acc.popupResetAt) {
+                    return { popupResetAt: acc.popupResetAt, resetPending: Boolean(acc.resetPending) };
+                }
+            }
+        } else if (!userEmail && guestId && _hasGuestVisitorsTable) {
+            const res = await fetch(`${SUPABASE_URL}/rest/v1/guest_visitors?guest_id=eq.${encodeURIComponent(guestId)}&select=access_permissions&limit=1`, {
+                headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` }
+            });
+            if (res.ok) {
+                const rows = await res.json();
+                const acc = rows && rows[0] && rows[0].access_permissions ? rows[0].access_permissions : null;
+                if (acc && acc.popupResetAt) {
+                    return { popupResetAt: acc.popupResetAt, resetPending: Boolean(acc.resetPending) };
+                }
+            }
+        }
+    } catch (e) { }
+    return { popupResetAt: "", resetPending: false };
+}
+
+/**
  * Permanently delete a guest visitor record from local cache & optional Supabase 'guest_visitors' table.
  */
 async function deleteGuestVisitorFromSupabase(guestId) {
@@ -1606,6 +1728,9 @@ if (typeof window !== "undefined") {
     window.touchGuestLastActiveInSupabase = touchGuestLastActiveInSupabase;
     window.fetchGuestVisitorsFromSupabase = fetchGuestVisitorsFromSupabase;
     window.isGuestIdLinkedToRegisteredUserInSupabase = isGuestIdLinkedToRegisteredUserInSupabase;
+    window.resetUserPopupInSupabase = resetUserPopupInSupabase;
+    window.resetGuestPopupInSupabase = resetGuestPopupInSupabase;
+    window.fetchPopupResetStatusFromSupabase = fetchPopupResetStatusFromSupabase;
     window.deleteGuestVisitorFromSupabase = deleteGuestVisitorFromSupabase;
 }
 
