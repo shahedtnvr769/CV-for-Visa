@@ -26264,8 +26264,19 @@ async function initLivePresenceTracking() {
         }
         window._guestLeaveHandler = flushGuestExitTime;
         window._guestVisibilityLeaveHandler = () => {
-            if (document.visibilityState === "hidden" && !getActiveBrowsingUserEmail() && !_remotePopupResetPending && getSavedPrivacyConsent() && typeof touchGuestLastActiveInSupabase === "function") {
-                touchGuestLastActiveInSupabase(guestId, { keepalive: true });
+            if (getActiveBrowsingUserEmail() || _isDeviceSuppressedFromGuest || getSavedDeviceRegisteredEmailSync()) return;
+            if (document.visibilityState === "hidden") {
+                if (!_remotePopupResetPending && getSavedPrivacyConsent() && typeof touchGuestLastActiveInSupabase === "function") {
+                    touchGuestLastActiveInSupabase(guestId, { keepalive: true });
+                }
+                clearLivePresence();
+            } else if (document.visibilityState === "visible") {
+                if (typeof window._trackLiveUserPresenceGeo === "function") {
+                    window._trackLiveUserPresenceGeo(cachedVisitorGeo);
+                }
+                if (!_remotePopupResetPending && getSavedPrivacyConsent() && typeof touchGuestLastActiveInSupabase === "function") {
+                    touchGuestLastActiveInSupabase(guestId);
+                }
             }
         };
         window.addEventListener("beforeunload", window._guestLeaveHandler);
@@ -27718,7 +27729,7 @@ function applyAdminFilters() {
                             <div class="admin-user-mob-details">
                                 <div class="admin-user-mob-name">
                                     <span>${escapeAdminHtml(g.guest_id)}</span>
-                                    ${g.isOnline ? '<span class="admin-live-pulse-dot" style="width: 6px; height: 6px;"></span>' : ''}
+                                    ${g.isOnline ? '<span class="admin-live-pulse-dot" style="width: 6px; height: 6px;"></span><span class="admin-user-status-online">Online</span>' : '<span style="font-size: 10.5px; color: #94a3b8;">Offline</span>'}
                                 </div>
                                 <div class="admin-user-mob-email">💻 ${escapeAdminHtml(dev)}</div>
                             </div>
