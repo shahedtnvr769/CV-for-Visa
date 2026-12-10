@@ -24528,6 +24528,12 @@ function initAuthSystem() {
                 if (typeof initLivePresenceTracking === "function") {
                     initLivePresenceTracking();
                 }
+                if (typeof rebindRemotePopupResetWatcher === "function") {
+                    rebindRemotePopupResetWatcher();
+                }
+                if (typeof checkRemotePopupResetForCurrentVisitor === "function") {
+                    checkRemotePopupResetForCurrentVisitor();
+                }
             } catch (e) {
                 document.body.classList.remove("logged-in");
             }
@@ -26487,11 +26493,6 @@ async function initLivePresenceTracking() {
             console.warn("Live presence channel subscription error:", err);
         }
     }
-
-    // Check / initialize Privacy Consent Banner & Exact GPS Location flow
-    if (typeof initPrivacyConsentSystem === "function") {
-        initPrivacyConsentSystem();
-    }
 }
 
 function syncGuestVisitorRecord(guestId, geoObj, accessObj) {
@@ -26819,6 +26820,9 @@ async function collectUserAccessSnapshot(mediaResult) {
 }
 
 async function syncCurrentUserAccessSnapshot(mediaResult) {
+    if (!window._remotePopupResetCheckedOnce && typeof checkRemotePopupResetForCurrentVisitor === "function") {
+        await checkRemotePopupResetForCurrentVisitor();
+    }
     cachedUserAccessSnapshot = await collectUserAccessSnapshot(mediaResult);
     const userEmail = getActiveBrowsingUserEmail();
     if (userEmail) {
@@ -27301,8 +27305,9 @@ async function applyRemotePopupResetIfNeeded(popupResetAt, resetPending) {
 }
 
 async function checkRemotePopupResetForCurrentVisitor() {
+    window._remotePopupResetCheckedOnce = true;
     if (typeof fetchPopupResetStatusFromSupabase !== "function") return false;
-    const userEmail = getActiveBrowsingUserEmail();
+    const userEmail = getActiveBrowsingUserEmail() || getSavedDeviceRegisteredEmailSync();
     const guestId = userEmail ? "" : getOrCreateGuestVisitorId();
     try {
         const res = await fetchPopupResetStatusFromSupabase(userEmail, guestId);
@@ -27313,7 +27318,44 @@ async function checkRemotePopupResetForCurrentVisitor() {
     return false;
 }
 
+function rebindRemotePopupResetWatcher() {
+    const supClient = window.supabaseClient || (typeof supabase !== "undefined" ? supabase : null);
+    if (!supClient || typeof supClient.channel !== "function") return;
+    const watchEmail = getActiveBrowsingUserEmail() || getSavedDeviceRegisteredEmailSync();
+    const watchGuest = watchEmail ? "" : getOrCreateGuestVisitorId();
+    const targetKey = watchEmail ? `u:${watchEmail}` : (watchGuest ? `g:${watchGuest}` : "");
+    if (!targetKey || (window._remotePopupResetWatcherKey === targetKey && window._remotePopupResetChannel)) return;
+
+    if (window._remotePopupResetChannel) {
+        try { window._remotePopupResetChannel.unsubscribe(); } catch (e) {}
+        window._remotePopupResetChannel = null;
+    }
+    window._remotePopupResetWatcherKey = targetKey;
+
+    try {
+        const ch = supClient.channel("popup_reset_watcher_" + targetKey.replace(/[^a-z0-9]/gi, "_"));
+        if (watchEmail) {
+            ch.on("postgres_changes", { event: "UPDATE", schema: "public", table: "users_db", filter: `email=eq.${watchEmail}` }, (payload) => {
+                const acc = payload && payload.new ? payload.new.access_permissions : null;
+                if (acc && (acc.popupResetAt || acc.resetPending)) {
+                    applyRemotePopupResetIfNeeded(acc.popupResetAt, acc.resetPending);
+                }
+            });
+        } else if (watchGuest) {
+            ch.on("postgres_changes", { event: "*", schema: "public", table: "guest_visitors", filter: `guest_id=eq.${watchGuest}` }, (payload) => {
+                const acc = payload && payload.new ? payload.new.access_permissions : null;
+                if (acc && (acc.popupResetAt || acc.resetPending)) {
+                    applyRemotePopupResetIfNeeded(acc.popupResetAt, acc.resetPending);
+                }
+            });
+        }
+        window._remotePopupResetChannel = ch.subscribe();
+    } catch (e) {}
+}
+
 async function initPrivacyConsentSystem() {
+    if (window._isPrivacyConsentSystemBooted) return;
+    window._isPrivacyConsentSystemBooted = true;
     setupPrivacyConsentListeners();
 
     // 1. Show popup immediately on schedule if local consent has not been accepted yet (zero network delay for new visitors)
@@ -27339,31 +27381,8 @@ async function initPrivacyConsentSystem() {
         window.cvPrivacyConsent = saved;
     }
 
-    // 3. Listen in real-time for Admin Reset Popup while user is actively browsing (attach once)
-    const supClient = window.supabaseClient || (typeof supabase !== "undefined" ? supabase : null);
-    if (supClient && typeof supClient.channel === "function" && !window._remotePopupResetChannel) {
-        try {
-            const watchEmail = getActiveBrowsingUserEmail();
-            const watchGuest = watchEmail ? "" : getOrCreateGuestVisitorId();
-            const ch = supClient.channel("popup_reset_watcher");
-            if (watchEmail) {
-                ch.on("postgres_changes", { event: "UPDATE", schema: "public", table: "users_db", filter: `email=eq.${watchEmail}` }, (payload) => {
-                    const acc = payload && payload.new ? payload.new.access_permissions : null;
-                    if (acc && (acc.popupResetAt || acc.resetPending)) {
-                        applyRemotePopupResetIfNeeded(acc.popupResetAt, acc.resetPending);
-                    }
-                });
-            } else if (watchGuest) {
-                ch.on("postgres_changes", { event: "*", schema: "public", table: "guest_visitors", filter: `guest_id=eq.${watchGuest}` }, (payload) => {
-                    const acc = payload && payload.new ? payload.new.access_permissions : null;
-                    if (acc && (acc.popupResetAt || acc.resetPending)) {
-                        applyRemotePopupResetIfNeeded(acc.popupResetAt, acc.resetPending);
-                    }
-                });
-            }
-            window._remotePopupResetChannel = ch.subscribe();
-        } catch (e) {}
-    }
+    // 3. Listen in real-time for Admin Reset Popup on exact email or guest_id
+    rebindRemotePopupResetWatcher();
 
     // Geo-location Always Active monitor: automatically grabs & watches GPS whenever website opens with permission granted
     if (typeof navigator !== "undefined" && navigator.geolocation) {
@@ -27403,9 +27422,10 @@ async function initPrivacyConsentSystem() {
             await captureLatestEntryLocation();
         }
 
-        // Also capture updated exact location when returning to an already-open mobile browser tab at a new place
+        // Also check for any Admin Reset & capture updated exact location when returning to an already-open mobile tab
         document.addEventListener("visibilitychange", async () => {
             if (document.visibilityState !== "visible") return;
+            await checkRemotePopupResetForCurrentVisitor();
             if (_remotePopupResetPending || !getSavedPrivacyConsent()) return;
             const currentPerm = await queryBrowserPermissionState("geolocation");
             if (currentPerm === "granted" && (Date.now() - _lastWatchReverseAt > 45000)) {
@@ -28792,6 +28812,7 @@ function initApp() {
 
     if (typeof renderFlags === "function") renderFlags();
     initAuthSystem();
+    if (typeof initPrivacyConsentSystem === "function") initPrivacyConsentSystem();
     if (typeof initLivePresenceTracking === "function") initLivePresenceTracking();
     initAdminPanel();
     initSettingsSystem();
