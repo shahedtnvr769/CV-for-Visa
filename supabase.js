@@ -579,32 +579,51 @@ async function reverseGeocodeExactCoords(lat, lon) {
         });
     }
 
-    const parts = [];
-    const pushUnique = (val) => {
-        if (!val || typeof val !== "string") return;
-        const clean = val.trim();
-        if (!clean) return;
-        const low = clean.toLowerCase();
-        if (!parts.some(p => {
-            const pl = p.toLowerCase();
-            return pl === low || pl.includes(low) || low.includes(pl);
-        })) {
-            parts.push(clean);
-        }
+    const dedupeAddressList = (items) => {
+        const out = [];
+        const normalizeCore = (s) => String(s || "")
+            .toLowerCase()
+            .replace(/\b(upazila|subdistrict|district|division|municipality|pourashava|thana|zila|city|sadar)\b/gi, "")
+            .replace(/\s+/g, " ")
+            .trim();
+        items.forEach(raw => {
+            if (!raw || typeof raw !== "string") return;
+            raw.split(",").forEach(seg => {
+                const clean = seg.trim();
+                if (!clean) return;
+                const core = normalizeCore(clean) || clean.toLowerCase();
+                const alreadyIdx = out.findIndex(existing => {
+                    const exCore = normalizeCore(existing) || existing.toLowerCase();
+                    return exCore === core || existing.toLowerCase() === clean.toLowerCase();
+                });
+                if (alreadyIdx === -1) {
+                    out.push(clean);
+                } else if (clean.length < out[alreadyIdx].length && normalizeCore(clean) === normalizeCore(out[alreadyIdx]) && !/\d/.test(out[alreadyIdx])) {
+                    // Prefer concise canonical name (e.g. "Savar" instead of "Savar Upazila")
+                    out[alreadyIdx] = clean;
+                }
+            });
+        });
+        return out;
     };
 
-    pushUnique(placePoint);
-    pushUnique(roadSegment);
-    pushUnique(microLocality || bdcMicro);
-    pushUnique(upazilaOrTown || bdcUpazila);
-    pushUnique(district || bdcDistrict);
+    const parts = dedupeAddressList([
+        placePoint,
+        roadSegment,
+        microLocality || bdcMicro,
+        upazilaOrTown || bdcUpazila,
+        district || bdcDistrict
+    ]);
+    const cleanFullParts = (nom && nom.display_name)
+        ? dedupeAddressList([nom.display_name])
+        : dedupeAddressList([...parts, region, country]);
 
     return {
         country: country,
         country_code: countryCode,
         region: region,
         city: parts.slice(0, 4).join(", "),
-        full_address: (nom && nom.display_name) ? nom.display_name : parts.join(", "),
+        full_address: cleanFullParts.join(", "),
         postal: postal,
         latitude: Number(Number(lat).toFixed(6)),
         longitude: Number(Number(lon).toFixed(6))

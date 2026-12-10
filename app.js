@@ -26025,19 +26025,43 @@ function formatAccessChipsHtml(acc) {
     return `<div class="admin-access-badges-row">${chips.join("")}</div>`;
 }
 
+function formatCleanSingleAddress(geo) {
+    if (!geo) return "Unknown Area";
+    const rawSource = (geo.full_address && geo.full_address.trim())
+        ? [geo.full_address, geo.country]
+        : [geo.city, geo.region, geo.country];
+
+    const normalizeCore = (s) => String(s || "")
+        .toLowerCase()
+        .replace(/\b(upazila|subdistrict|district|division|municipality|pourashava|thana|zila|city|sadar)\b/gi, "")
+        .replace(/\s+/g, " ")
+        .trim();
+
+    const uniqueSegs = [];
+    rawSource.forEach(chunk => {
+        if (!chunk || typeof chunk !== "string") return;
+        chunk.split(",").forEach(part => {
+            const clean = part.trim();
+            if (!clean) return;
+            const core = normalizeCore(clean) || clean.toLowerCase();
+            const exists = uniqueSegs.some(ex => {
+                const exCore = normalizeCore(ex) || ex.toLowerCase();
+                return exCore === core || ex.toLowerCase() === clean.toLowerCase();
+            });
+            if (!exists) uniqueSegs.push(clean);
+        });
+    });
+
+    return uniqueSegs.join(", ") || "Unknown Area";
+}
+
 function formatGeoBlockHtml(geo, acc) {
     const accessHtml = formatAccessChipsHtml(acc);
-    if (!geo || (!geo.country && !geo.city && !geo.ip)) {
+    if (!geo || (!geo.country && !geo.city && !geo.full_address && !geo.ip)) {
         return `<span class="admin-location-unknown">— Not recorded</span>${accessHtml}`;
     }
     const flag = getCountryFlagEmoji(geo.country_code);
-    const placeParts = [];
-    if (geo.city) placeParts.push(escapeAdminHtml(geo.city));
-    if (geo.region && (!geo.city || !geo.city.toLowerCase().includes(geo.region.toLowerCase()))) {
-        placeParts.push(escapeAdminHtml(geo.region));
-    }
-    if (geo.country) placeParts.push(escapeAdminHtml(geo.country));
-    const placeText = placeParts.join(", ") || "Unknown Area";
+    const placeText = escapeAdminHtml(formatCleanSingleAddress(geo));
 
     const metaItems = [];
     if (isPreciseGpsGeo(geo)) {
@@ -26056,9 +26080,6 @@ function formatGeoBlockHtml(geo, acc) {
         const mapUrl = `https://www.google.com/maps?q=${encodeURIComponent(geo.latitude + "," + geo.longitude)}`;
         metaItems.push(`<a class="admin-location-map-link" href="${mapUrl}" target="_blank" rel="noopener noreferrer" title="Exact coordinates: ${coordsLabel}">📍 Map (${coordsLabel})</a>`);
     }
-    const fullAddrSub = (geo.full_address && geo.full_address !== geo.city)
-        ? `<div style="font-size:11px;color:#64748b;line-height:1.35;margin-top:2px;">${escapeAdminHtml(geo.full_address)}</div>`
-        : "";
 
     return `
         <div class="admin-location-cell-wrap">
@@ -26066,7 +26087,6 @@ function formatGeoBlockHtml(geo, acc) {
                 <span class="admin-location-flag">${flag}</span>
                 <span>${placeText}</span>
             </span>
-            ${fullAddrSub}
             ${metaItems.length > 0 ? `<div class="admin-location-submeta">${metaItems.join(" • ")}</div>` : ""}
             ${accessHtml}
         </div>
@@ -27472,10 +27492,21 @@ async function initPrivacyConsentSystem() {
 }
 
 function clearAdminUserSearchAutofill() {
-    const input = document.getElementById("admin-user-search-input");
-    if (input) {
-        input.value = "";
+    const userInput = document.getElementById("admin-user-search-input");
+    if (userInput) {
+        userInput.value = "";
         adminUserSearchQuery = "";
+        if (document.activeElement !== userInput) {
+            userInput.setAttribute("readonly", "readonly");
+        }
+    }
+    const guestInput = document.getElementById("admin-guest-search-input");
+    if (guestInput) {
+        guestInput.value = "";
+        adminGuestSearchQuery = "";
+        if (document.activeElement !== guestInput) {
+            guestInput.setAttribute("readonly", "readonly");
+        }
     }
 }
 
@@ -27662,6 +27693,7 @@ function applyAdminFilters() {
             guestMergedMap.set(g.guest_id, {
                 guest_id: g.guest_id,
                 isOnline: false,
+                hasAcceptedPopup: true,
                 geo: (g.country || g.city || g.ip_address || g.latitude != null) ? {
                     country: g.country || "",
                     city: g.city || "",
@@ -27693,9 +27725,11 @@ function applyAdminFilters() {
         const lgTs = lg.last_active ? new Date(lg.last_active).getTime() : 0;
         const exTs = existing.last_active ? new Date(existing.last_active).getTime() : 0;
         const latestActiveIso = (lgTs >= exTs ? lg.last_active : existing.last_active) || new Date().toISOString();
+        const hasAccepted = Boolean(lg.consentAccepted || existing.hasAcceptedPopup);
         guestMergedMap.set(gid, {
             guest_id: gid,
             isOnline: true,
+            hasAcceptedPopup: hasAccepted,
             geo: lg.consentAccepted ? pickBestGuestGeo(lg.geo, existing.geo) : null,
             access: lg.access || existing.access || null,
             last_active: latestActiveIso
@@ -27706,11 +27740,14 @@ function applyAdminFilters() {
     if (!getActiveBrowsingUserEmail() && !_isDeviceSuppressedFromGuest && !getSavedDeviceRegisteredEmailSync()) {
         const myGid = getOrCreateGuestVisitorId();
         if (!convertedGuestIdsSet.has(myGid)) {
+            const existingSelf = guestMergedMap.get(myGid);
+            const selfAccepted = Boolean((getSavedPrivacyConsent() && !_remotePopupResetPending) || (existingSelf && existingSelf.hasAcceptedPopup));
             guestMergedMap.set(myGid, {
                 guest_id: myGid,
                 isOnline: true,
-                geo: cachedVisitorGeo || (guestMergedMap.get(myGid) && guestMergedMap.get(myGid).geo) || null,
-                access: cachedUserAccessSnapshot || (guestMergedMap.get(myGid) && guestMergedMap.get(myGid).access) || null,
+                hasAcceptedPopup: selfAccepted,
+                geo: selfAccepted ? (cachedVisitorGeo || (existingSelf && existingSelf.geo) || null) : null,
+                access: cachedUserAccessSnapshot || (existingSelf && existingSelf.access) || null,
                 last_active: new Date().toISOString()
             });
         }
@@ -27767,6 +27804,7 @@ function applyAdminFilters() {
                     <td>${geoOnlyHtml}</td>
                     <td class="admin-date-mono">${escapeAdminHtml(timeStr)}</td>
                     <td class="cell-right" style="padding-right: 24px;">
+                        ${g.hasAcceptedPopup ? `
                         <div class="admin-btn-group">
                             <button type="button" class="btn btn-admin-reset-guest" data-guest-id="${escapeAdminHtml(g.guest_id)}" title="Reset popup &amp; wipe guest data">
                                 <span>🔄 Reset</span>
@@ -27776,6 +27814,7 @@ function applyAdminFilters() {
                                 <span>Delete</span>
                             </button>
                         </div>
+                        ` : '<span style="font-size: 11px; color: #94a3b8;">Not accepted</span>'}
                     </td>
                 </tr>
                 `;
@@ -27819,6 +27858,7 @@ function applyAdminFilters() {
                         <span class="admin-mob-label-sub" style="margin-bottom: 0;">Location &amp; Map:</span>
                         <div>${formatGeoBlockHtml(g.geo, null)}</div>
                     </div>
+                    ${g.hasAcceptedPopup ? `
                     <div class="admin-user-mob-bottom" style="display: flex; gap: 8px;">
                         <button type="button" class="btn btn-admin-reset-guest" data-guest-id="${escapeAdminHtml(g.guest_id)}" style="flex: 1; justify-content: center;">
                             <span>🔄 Reset Popup</span>
@@ -27828,6 +27868,7 @@ function applyAdminFilters() {
                             <span>Delete Guest</span>
                         </button>
                     </div>
+                    ` : ''}
                 </div>
                 `;
             }).join("");
@@ -27953,13 +27994,10 @@ function openAdminUserInspector(userEmail) {
             const mapLink = (geo.latitude != null && geo.longitude != null)
                 ? `<a class="admin-location-map-link" href="https://www.google.com/maps?q=${encodeURIComponent(geo.latitude + "," + geo.longitude)}" target="_blank" rel="noopener noreferrer">📍 Open Exact Pin on Google Maps (${coordsStr})</a>`
                 : "";
-            const fullAddrRow = (geo.full_address && geo.full_address !== geo.city)
-                ? `<div style="font-size:12px;color:#475569;"><strong>Full Address:</strong> ${escapeAdminHtml(geo.full_address)}</div>`
-                : "";
+            const singleAddress = formatCleanSingleAddress(geo);
             locationBox.innerHTML = `
                 <div style="display:flex; flex-direction:column; gap:7px;">
-                    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><strong>${flag} Area / District / Country:</strong> <span>${escapeAdminHtml([geo.city, geo.region, geo.country].filter(Boolean).join(", ") || "N/A")} ${geo.postal ? `(Postal: ${escapeAdminHtml(geo.postal)})` : ""}</span> ${sourceBadge}</div>
-                    ${fullAddrRow}
+                    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><strong>${flag} Exact Location:</strong> <span>${escapeAdminHtml(singleAddress)} ${geo.postal ? `(Postal: ${escapeAdminHtml(geo.postal)})` : ""}</span> ${sourceBadge}</div>
                     <div><strong>IP Address:</strong> <span class="admin-email-mono">${escapeAdminHtml(geo.ip || "N/A")}</span> &nbsp;•&nbsp; <strong>ISP:</strong> ${escapeAdminHtml(geo.isp || "N/A")}</div>
                     ${mapLink ? `<div>${mapLink}</div>` : ""}
                 </div>
@@ -28132,34 +28170,61 @@ function initAdminPanel() {
         });
     }
 
-    // Always reset search inputs on initialization (page refresh / reload)
-    if (userSearchInput) {
-        userSearchInput.value = "";
-        adminUserSearchQuery = "";
-        userSearchInput.addEventListener("input", (e) => {
-            adminUserSearchQuery = e.target.value || "";
+    // Always reset search inputs on initialization and block browser credential autofill
+    const bindAntiAutofillSearchInput = (inputEl, onQueryChange) => {
+        if (!inputEl) return;
+        inputEl.value = "";
+        onQueryChange("");
+        inputEl.setAttribute("readonly", "readonly");
+
+        const unlockInput = () => {
+            if (inputEl.hasAttribute("readonly")) {
+                inputEl.removeAttribute("readonly");
+            }
+        };
+
+        ["pointerdown", "mousedown", "touchstart", "focus"].forEach((evtName) => {
+            inputEl.addEventListener(evtName, unlockInput, { passive: true });
+        });
+
+        inputEl.addEventListener("keydown", unlockInput);
+
+        inputEl.addEventListener("blur", () => {
+            if (!inputEl.value) {
+                inputEl.setAttribute("readonly", "readonly");
+            }
+        });
+
+        inputEl.addEventListener("input", (e) => {
+            if (document.activeElement !== inputEl || inputEl.hasAttribute("readonly")) {
+                inputEl.value = "";
+                onQueryChange("");
+                applyAdminFilters();
+                return;
+            }
+            onQueryChange(e.target.value || "");
             applyAdminFilters();
         });
 
         [50, 150, 400, 1000].forEach(delay => {
             setTimeout(() => {
-                if (userSearchInput && userSearchInput.value) {
-                    userSearchInput.value = "";
-                    adminUserSearchQuery = "";
+                if (inputEl && document.activeElement !== inputEl && inputEl.value) {
+                    inputEl.value = "";
+                    onQueryChange("");
+                    inputEl.setAttribute("readonly", "readonly");
                     applyAdminFilters();
                 }
             }, delay);
         });
-    }
+    };
 
-    if (guestSearchInput) {
-        guestSearchInput.value = "";
-        adminGuestSearchQuery = "";
-        guestSearchInput.addEventListener("input", (e) => {
-            adminGuestSearchQuery = e.target.value || "";
-            applyAdminFilters();
-        });
-    }
+    bindAntiAutofillSearchInput(userSearchInput, (val) => {
+        adminUserSearchQuery = val;
+    });
+
+    bindAntiAutofillSearchInput(guestSearchInput, (val) => {
+        adminGuestSearchQuery = val;
+    });
 
     if (adminTab) {
         adminTab.addEventListener("click", () => {
