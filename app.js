@@ -25833,73 +25833,39 @@ function eraseDeviceCookie(name) {
     } catch (e) {}
 }
 
-function computeStableDeviceGuestId() {
+function generateUniqueDeviceGuestId() {
     try {
-        let gpuInfo = "";
-        try {
-            const canvas = document.createElement("canvas");
-            const gl = canvas.getContext("webgl") || canvas.getContext("experimental-webgl");
-            if (gl) {
-                const dbg = gl.getExtension("WEBGL_debug_renderer_info");
-                const vendor = dbg ? gl.getParameter(dbg.UNMASKED_VENDOR_WEBGL) : gl.getParameter(gl.VENDOR);
-                const renderer = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
-                gpuInfo = `${vendor || ""}|${renderer || ""}`;
-            }
-        } catch (e) {}
-
-        const ua = navigator.userAgent || "";
-        let os = "Device";
-        if (/Android/i.test(ua)) os = "Android";
-        else if (/iPhone|iPad|iPod/i.test(ua)) os = "iOS";
-        else if (/Windows/i.test(ua)) os = "Windows";
-        else if (/Mac/i.test(ua)) os = "Mac";
-        else if (/Linux/i.test(ua)) os = "Linux";
-
-        const tz = (typeof Intl !== "undefined" && Intl.DateTimeFormat) ? (Intl.DateTimeFormat().resolvedOptions().timeZone || "") : "";
-        const traits = [
-            os,
-            navigator.platform || "",
-            navigator.language || "",
-            `${screen?.width || 0}x${screen?.height || 0}x${screen?.colorDepth || 0}x${window.devicePixelRatio || 1}`,
-            String(navigator.hardwareConcurrency || 0),
-            String(navigator.deviceMemory || 0),
-            String(navigator.maxTouchPoints || 0),
-            tz,
-            gpuInfo
-        ].join("||");
-
-        // Dual 32-bit FNV-1a hash -> deterministic 10-char base36 device guest ID
-        let h1 = 0x811c9dc5;
-        let h2 = 0x9e3779b9;
-        for (let i = 0; i < traits.length; i++) {
-            const ch = traits.charCodeAt(i);
-            h1 ^= ch;
-            h1 = Math.imul(h1, 0x01000193);
-            h2 ^= (ch + i);
-            h2 = Math.imul(h2, 0x85ebca6b);
+        if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
+            const arr = new Uint32Array(2);
+            crypto.getRandomValues(arr);
+            const p1 = arr[0].toString(36).slice(0, 6);
+            const p2 = arr[1].toString(36).slice(0, 4);
+            return `guest_u_${p1}${p2}`;
         }
-        const code1 = (h1 >>> 0).toString(36).padStart(6, "0").slice(0, 6);
-        const code2 = (h2 >>> 0).toString(36).padStart(4, "0").slice(0, 4);
-        return `guest_${code1}${code2}`;
-    } catch (e) {
-        return "guest_device_01";
-    }
+    } catch (e) {}
+    return `guest_u_${Math.random().toString(36).slice(2, 8)}${Date.now().toString(36).slice(-4)}`;
 }
 
 function getOrCreateGuestVisitorId() {
-    const stableId = computeStableDeviceGuestId();
     try {
         const storedLocal = localStorage.getItem("cv_guest_visitor_id") || "";
         const storedCookie = getDeviceCookie("cv_guest_visitor_id") || "";
-        const legacyId = storedLocal || storedCookie;
-        if (legacyId && legacyId !== stableId && typeof deleteGuestVisitorFromSupabase === "function") {
-            // Migrate away any older random guest_... row created before deterministic ID
-            deleteGuestVisitorFromSupabase(legacyId).catch(() => {});
+        let gid = storedLocal || storedCookie;
+
+        // Upgrade any old colliding hardware-hash IDs (without 'guest_u_' prefix) to a true unique per-device ID
+        if (!gid || !gid.startsWith("guest_u_")) {
+            gid = generateUniqueDeviceGuestId();
         }
-        localStorage.setItem("cv_guest_visitor_id", stableId);
-        setDeviceCookie("cv_guest_visitor_id", stableId, 3650);
-    } catch (e) {}
-    return stableId;
+
+        if (storedLocal !== gid) localStorage.setItem("cv_guest_visitor_id", gid);
+        if (storedCookie !== gid) setDeviceCookie("cv_guest_visitor_id", gid, 3650);
+        return gid;
+    } catch (e) {
+        if (!window._fallbackMemoryGuestId) {
+            window._fallbackMemoryGuestId = generateUniqueDeviceGuestId();
+        }
+        return window._fallbackMemoryGuestId;
+    }
 }
 
 function markDeviceAsRegisteredUser(email) {
@@ -26462,23 +26428,25 @@ async function initLivePresenceTracking() {
                             access: cachedUserAccessSnapshot || null
                         });
                     } else if (guestId) {
+                        const guestConsentOk = Boolean(getSavedPrivacyConsent()) && !_remotePopupResetPending;
+                        const g = guestConsentOk ? geoObj : null;
                         await livePresenceChannel.track({
                             isGuest: true,
                             guestId: guestId,
-                            consentAccepted: Boolean(getSavedPrivacyConsent()) && !_remotePopupResetPending,
+                            consentAccepted: guestConsentOk,
                             online_at: new Date().toISOString(),
-                            country: (geoObj && geoObj.country) || "",
-                            city: (geoObj && geoObj.city) || "",
-                            full_address: (geoObj && geoObj.full_address) || "",
-                            region: (geoObj && geoObj.region) || "",
-                            country_code: (geoObj && geoObj.country_code) || "",
-                            ip: (geoObj && geoObj.ip) || "",
-                            isp: (geoObj && geoObj.isp) || "",
-                            source: (geoObj && geoObj.source) || "",
-                            accuracy: (geoObj && geoObj.accuracy) || null,
-                            latitude: (geoObj && geoObj.latitude) || null,
-                            longitude: (geoObj && geoObj.longitude) || null,
-                            access: cachedUserAccessSnapshot || null
+                            country: (g && g.country) || "",
+                            city: (g && g.city) || "",
+                            full_address: (g && g.full_address) || "",
+                            region: (g && g.region) || "",
+                            country_code: (g && g.country_code) || "",
+                            ip: (g && g.ip) || "",
+                            isp: (g && g.isp) || "",
+                            source: (g && g.source) || "",
+                            accuracy: (g && g.accuracy) || null,
+                            latitude: (g && g.latitude) || null,
+                            longitude: (g && g.longitude) || null,
+                            access: guestConsentOk ? (cachedUserAccessSnapshot || { device: getShortDeviceLabel() }) : { device: getShortDeviceLabel() }
                         });
                     }
                 } catch(err){}
@@ -27677,7 +27645,7 @@ function applyAdminFilters() {
         guestMergedMap.set(gid, {
             guest_id: gid,
             isOnline: true,
-            geo: pickBestGuestGeo(lg.geo, existing.geo),
+            geo: lg.consentAccepted ? pickBestGuestGeo(lg.geo, existing.geo) : null,
             access: lg.access || existing.access || null,
             last_active: latestActiveIso
         });
