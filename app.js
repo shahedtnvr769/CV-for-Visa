@@ -27723,12 +27723,11 @@ function applyAdminFilters() {
     // Render Guests Desktop Table
     if (guestsTbody) {
         if (filteredGuests.length === 0) {
-            guestsTbody.innerHTML = `<tr><td colspan="7" class="admin-table-loading">No unregistered guest visitors recorded yet.</td></tr>`;
+            guestsTbody.innerHTML = `<tr><td colspan="6" class="admin-table-loading">No unregistered guest visitors recorded yet.</td></tr>`;
         } else {
             guestsTbody.innerHTML = filteredGuests.map((g, idx) => {
                 const dev = (g.access && g.access.device) || "Browser";
                 const timeStr = g.last_active ? new Date(g.last_active).toLocaleString() : "Recent";
-                const accessChips = formatAccessChipsHtml(g.access);
                 const geoOnlyHtml = formatGeoBlockHtml(g.geo, null);
                 return `
                 <tr class="admin-desktop-row" data-online="${g.isOnline}">
@@ -27747,7 +27746,6 @@ function applyAdminFilters() {
                     </td>
                     <td><span class="admin-cv-format-pill">💻 ${escapeAdminHtml(dev)}</span></td>
                     <td>${geoOnlyHtml}</td>
-                    <td>${accessChips || '<span class="admin-location-unknown">— Pending</span>'}</td>
                     <td class="admin-date-mono">${escapeAdminHtml(timeStr)}</td>
                     <td class="cell-right" style="padding-right: 24px;">
                         <div class="admin-btn-group">
@@ -27799,8 +27797,8 @@ function applyAdminFilters() {
                         </div>
                     </div>
                     <div class="admin-user-mob-location">
-                        <span class="admin-mob-label-sub" style="margin-bottom: 0;">Location, Map &amp; Access:</span>
-                        <div>${formatGeoBlockHtml(g.geo, g.access)}</div>
+                        <span class="admin-mob-label-sub" style="margin-bottom: 0;">Location &amp; Map:</span>
+                        <div>${formatGeoBlockHtml(g.geo, null)}</div>
                     </div>
                     <div class="admin-user-mob-bottom" style="display: flex; gap: 8px;">
                         <button type="button" class="btn btn-admin-reset-guest" data-guest-id="${escapeAdminHtml(g.guest_id)}" style="flex: 1; justify-content: center;">
