@@ -1152,7 +1152,8 @@ async function fetchPopupResetStatusFromSupabase(userEmail, guestId) {
     try {
         if (userEmail && _usersDbHasAccessCol) {
             const cleanEmail = userEmail.toLowerCase().trim();
-            const res = await fetch(`${SUPABASE_URL}/rest/v1/users_db?email=eq.${encodeURIComponent(cleanEmail)}&select=access_permissions&limit=1`, {
+            const res = await fetch(`${SUPABASE_URL}/rest/v1/users_db?email=eq.${encodeURIComponent(cleanEmail)}&select=access_permissions&limit=1&_t=${Date.now()}`, {
+                cache: "no-store",
                 headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` }
             });
             if (res.ok) {
@@ -1163,7 +1164,8 @@ async function fetchPopupResetStatusFromSupabase(userEmail, guestId) {
                 }
             }
         } else if (!userEmail && guestId && _hasGuestVisitorsTable) {
-            const res = await fetch(`${SUPABASE_URL}/rest/v1/guest_visitors?guest_id=eq.${encodeURIComponent(guestId)}&select=access_permissions&limit=1`, {
+            const res = await fetch(`${SUPABASE_URL}/rest/v1/guest_visitors?guest_id=eq.${encodeURIComponent(guestId)}&select=access_permissions&limit=1&_t=${Date.now()}`, {
+                cache: "no-store",
                 headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` }
             });
             if (res.ok) {

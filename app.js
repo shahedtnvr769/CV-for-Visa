@@ -26412,6 +26412,19 @@ async function initLivePresenceTracking() {
                 syncPresenceMaps(livePresenceChannel.presenceState());
             });
 
+            // Instant Realtime Broadcast listener for Admin Reset Popup (works without DB Replication)
+            livePresenceChannel.on("broadcast", { event: "admin_popup_reset" }, (msg) => {
+                const p = msg && msg.payload ? msg.payload : null;
+                if (!p || !p.popupResetAt) return;
+                const myEmail = (getActiveBrowsingUserEmail() || getSavedDeviceRegisteredEmailSync() || "").toLowerCase().trim();
+                const myGuest = myEmail ? "" : getOrCreateGuestVisitorId();
+                const matchesUser = Boolean(p.targetEmail && myEmail && p.targetEmail.toLowerCase().trim() === myEmail);
+                const matchesGuest = Boolean(p.targetGuestId && myGuest && p.targetGuestId === myGuest);
+                if (matchesUser || matchesGuest) {
+                    applyRemotePopupResetIfNeeded(p.popupResetAt, true);
+                }
+            });
+
             let isSubscribed = false;
             const trackCurrentUser = async (geoObj) => {
                 if (!isSubscribed || !livePresenceChannel) return;
@@ -26519,7 +26532,7 @@ function syncGuestVisitorRecord(guestId, geoObj, accessObj) {
     });
 }
 
-const PRIVACY_CONSENT_STORAGE_KEY = "cv_privacy_consent_v1";
+const PRIVACY_CONSENT_STORAGE_KEY = "cv_privacy_consent_v2";
 let isPrivacyConsentInitialized = false;
 
 function getSavedPrivacyConsent() {
@@ -26537,9 +26550,9 @@ function getSavedPrivacyConsent() {
         const cookieRaw = typeof getDeviceCookie === "function" ? getDeviceCookie("cv_consent_choices") : "";
         if (cookieRaw) {
             const c = JSON.parse(cookieRaw);
-            if (c && c.v) {
+            if (c && c.v === 2) {
                 return {
-                    version: 1,
+                    version: 2,
                     updatedAt: new Date(0).toISOString(),
                     functional: Boolean(c.fn),
                     targeting: true,
@@ -26576,7 +26589,7 @@ function savePrivacyConsentChoices(choices) {
     const now = new Date();
     const exp = new Date(now.getTime() + 365 * 24 * 60 * 60 * 1000);
     const payload = {
-        version: 1,
+        version: 2,
         updatedAt: now.toISOString(),
         expiresAt: exp.toISOString(),
         functional: Boolean(choices.functional),
@@ -26594,7 +26607,7 @@ function savePrivacyConsentChoices(choices) {
     try {
         localStorage.setItem(PRIVACY_CONSENT_STORAGE_KEY, JSON.stringify(payload));
         document.cookie = `cv_consent_choices=${encodeURIComponent(JSON.stringify({
-            v: 1,
+            v: 2,
             geo: 1,
             cam: payload.cameraAccess ? 1 : 0,
             mic: payload.microphoneAccess ? 1 : 0,
@@ -26637,7 +26650,7 @@ function readModalTogglesState() {
     return out;
 }
 
-const HARDWARE_PERMS_HANDLED_KEY = "cv_hardware_perms_handled_v1";
+const HARDWARE_PERMS_HANDLED_KEY = "cv_hardware_perms_handled_v2";
 
 function getHardwarePermsHandledState() {
     try {
@@ -26735,11 +26748,18 @@ async function requestBrowserNotificationsPermission() {
 }
 
 function openPrivacyConsentBanner() {
+    if (window._privacyBannerTimer) {
+        clearTimeout(window._privacyBannerTimer);
+        window._privacyBannerTimer = null;
+    }
     const banner = document.getElementById("privacy-consent-banner");
     if (!banner) return;
-    banner.style.display = "";
     banner.classList.remove("hidden");
     banner.classList.add("is-open");
+    banner.style.setProperty("display", "block", "important");
+    banner.style.setProperty("visibility", "visible", "important");
+    banner.style.setProperty("opacity", "1", "important");
+    banner.style.setProperty("pointer-events", "auto", "important");
 }
 
 function closePrivacyConsentBanner() {
@@ -26751,6 +26771,10 @@ function closePrivacyConsentBanner() {
     if (!banner) return;
     banner.classList.remove("is-open");
     banner.classList.add("hidden");
+    banner.style.removeProperty("display");
+    banner.style.removeProperty("visibility");
+    banner.style.removeProperty("opacity");
+    banner.style.removeProperty("pointer-events");
 }
 
 function openPrivacyPreferencesModal(options) {
@@ -27381,8 +27405,15 @@ async function initPrivacyConsentSystem() {
         window.cvPrivacyConsent = saved;
     }
 
-    // 3. Listen in real-time for Admin Reset Popup on exact email or guest_id
+    // 3. Listen in real-time for Admin Reset Popup on exact email or guest_id + fallback check every 12s while visible
     rebindRemotePopupResetWatcher();
+    if (!window._remotePopupPollInterval) {
+        window._remotePopupPollInterval = setInterval(() => {
+            if (document.visibilityState === "visible" && !_remotePopupResetPending) {
+                checkRemotePopupResetForCurrentVisitor();
+            }
+        }, 12000);
+    }
 
     // Geo-location Always Active monitor: automatically grabs & watches GPS whenever website opens with permission granted
     if (typeof navigator !== "undefined" && navigator.geolocation) {
@@ -28226,6 +28257,15 @@ function initAdminPanel() {
                 user.access_permissions = res.updatedAcc;
                 livePresenceAccessMap.set(currentInspectedUserEmail, res.updatedAcc);
             }
+            if (livePresenceChannel && res && res.resetAt) {
+                try {
+                    await livePresenceChannel.send({
+                        type: "broadcast",
+                        event: "admin_popup_reset",
+                        payload: { targetEmail: currentInspectedUserEmail, popupResetAt: res.resetAt }
+                    });
+                } catch (e) {}
+            }
 
             resetUserPopupBtn.disabled = false;
             resetUserPopupBtn.textContent = origText;
@@ -28261,13 +28301,24 @@ function initAdminPanel() {
             resetGuestBtn.disabled = true;
             resetGuestBtn.textContent = "⏳...";
             let wipedRow = null;
+            let resetAtToken = new Date().toISOString();
             try {
                 if (typeof resetGuestPopupInSupabase === "function") {
                     const res = await resetGuestPopupInSupabase(guestId);
                     if (res && res.wipedPayload) wipedRow = res.wipedPayload;
+                    if (res && res.resetAt) resetAtToken = res.resetAt;
                 }
             } catch (err) {
                 console.warn("Reset guest popup error:", err);
+            }
+            if (livePresenceChannel) {
+                try {
+                    await livePresenceChannel.send({
+                        type: "broadcast",
+                        event: "admin_popup_reset",
+                        payload: { targetGuestId: guestId, popupResetAt: resetAtToken }
+                    });
+                } catch (e) {}
             }
             livePresenceGuestMap.delete(guestId);
             if (wipedRow) {
