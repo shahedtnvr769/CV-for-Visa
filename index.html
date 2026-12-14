@@ -1105,6 +1105,7 @@
                                     const dx = e.clientX - px, dy = e.clientY - py; moved += Math.abs(dx) + Math.abs(dy);
                                     if (mode === 'ball' && selected) {
                                         const u = selected.userData; u.tY += dx * .012; u.tX += dy * .012;   // target angle; the flag glides to it
+                                        const u = selected.userData; u.tY += dx * .012; u.tX += dy * .012;
                                         const now = performance.now(), dtm = Math.max(.008, (now - lastMoveT) / 1000); lastMoveT = now;
                                         sampY = sampY * .6 + (dx * .012 / dtm) * .4; sampX = sampX * .6 + (dy * .012 / dtm) * .4;
                                     } else if (mode === 'coin') {
@@ -1151,118 +1152,148 @@
                                             else if (!b) { settle(selected); selected = null; }                                          // fly back to its place in the ring
                                         }
                                     });
-                                dom.addEventListener('pointerleave', () => { mouse.set(9, 9); });
-                                // zoom is locked: wheel, pinch and double-tap zoom are all blocked
-                                dom.addEventListener('wheel', e => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
-
-                                function resize() {
-                                    const w = wrap.clientWidth || window.innerWidth, h = wrap.clientHeight || 420; renderer.setSize(w, h, false); renderer2.setSize(w, h, false); camera.aspect = w / h;
-                                    camera.position.z = Math.max(17.5, 20.0 / camera.aspect);   // fits bigger flags & labels cleanly without clipping
-                                    camera.lookAt(0, -.1, 0); camera.updateProjectionMatrix();
+                                setMouse(e); const wasMode = mode; dragging = false; mode = null;
+                                if (!wasMode) return;
+                                if (wasMode === 'dismiss') {
+                                    if (moved <= 6) { settle(selected); selected = null; }
+                                    return;
                                 }
-                                addEventListener('resize', resize); resize();
+                                if (wasMode === 'scene' && moved > 6) {
+                                    const age = performance.now() - ringT;
+                                    if (ringLastDx) ringDir = ringLastDx > 0 ? -1 : 1;
+                                    if (age < 250 && Math.abs(ringS) > .5) ringV = clamp(ringS * 1.3, -6, 6);
+                                    else ringV = ringDir * RING_BASE;
+                                    if (ringV) ringDir = ringV > 0 ? 1 : -1;
+                                } else if (wasMode === 'coin') {
+                                    if (selected && moved <= 6) { settle(selected); selected = null; }
+                                } else if (wasMode === 'ball' && selected) {
+                                    const u = selected.userData, age = performance.now() - lastMoveT;
+                                    if (moved > 6 && age < 250 && Math.hypot(sampX, sampY) > .5) {
+                                        u.w0Y = clamp(sampY * 1.1, -26, 26); u.w0X = clamp(sampX * 1.1, -26, 26); u.wAge = 0;
+                                        u.wD = clamp(Math.hypot(u.w0X, u.w0Y) / 26 * 40, 12, 40);
+                                    } else u.wD = 0;
+                                    u.idle = 0;
+                                } else if (moved <= 6) {
+                                    const b = pick();
+                                    if (b && b !== selected) { settle(selected); selected = b; b.userData.wX = 0; b.userData.wY = 0; }
+                                }
+                            });
+                            dom.addEventListener('pointerleave', () => { mouse.set(9, 9); });
+                            // zoom is locked: wheel, pinch and double-tap zoom are all blocked
+                            dom.addEventListener('wheel', e => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
 
-                                /* ---------- Loop ---------- */
-                                const clock = new THREE.Clock(), Lo = new THREE.Vector3(), Wo = new THREE.Vector3(), Wt = new THREE.Vector3(), Wp = new THREE.Vector3();
-                                const ease = x => x * x * x * (x * (x * 6 - 15) + 10);
-                                const TAU = 6.2832, SPIN_T = 60;   // a flick keeps the flag spinning for ~60 seconds
-                                function frame() {
-                                    const dt = Math.min(clock.getDelta(), .05), t = clock.elapsedTime;
-                                    root.rotation.set(rotX, rotY, 0);          // the coin turns on its own; drag the background to look around
-                                    if (!(dragging && mode === 'coin')) { coinA += (Math.round(coinA / TAU) * TAU - coinA) * Math.min(1, dt * 4); }   // released: return to the front face
-                                    coin.rotation.set(0, coinA, 0);
-                                    if (!(dragging && mode === 'scene')) {
-                                        rotX += (0.5 - rotX) * Math.min(1, dt * 1.8);
-                                        rotY += (0 - rotY) * Math.min(1, dt * 1.8);
-                                        ringV += (ringDir * RING_BASE - ringV) * (1 - Math.exp(-dt / 3.5));
-                                    }
-                                    root.updateMatrixWorld(true);
+                            function resize() {
+                                const w = wrap.clientWidth || window.innerWidth, h = wrap.clientHeight || 420; renderer.setSize(w, h, false); renderer2.setSize(w, h, false); camera.aspect = w / h;
+                                camera.position.z = Math.max(17.5, 20.0 / camera.aspect);   // fits bigger flags & labels cleanly without clipping
+                                camera.lookAt(0, -.1, 0); camera.updateProjectionMatrix();
+                            }
+                            addEventListener('resize', resize); resize();
 
-                                    const h = dragging ? null : pick();
-                                    const h = dragging ? null : pick(), hc = !dragging && !h && pickCoin();
-                                    if (h !== hovered) {
-                                        hovered = h;
-                                        if (h && h !== selected) { tip.innerHTML = '<b>' + h.userData.flag.n + '</b> · ' + h.userData.flag.t; tip.style.opacity = 1; dom.style.cursor = 'pointer'; }
-                                        else { tip.style.opacity = 0; dom.style.cursor = (h ? 'grab' : ''); }
-                                    }
+                            /* ---------- Loop ---------- */
+                            const clock = new THREE.Clock(), Lo = new THREE.Vector3(), Wo = new THREE.Vector3(), Wt = new THREE.Vector3(), Wp = new THREE.Vector3();
+                            const ease = x => x * x * x * (x * (x * 6 - 15) + 10);
+                            const TAU = 6.2832, SPIN_T = 60;   // a flick keeps the flag spinning for ~60 seconds
+                            function frame() {
+                                const dt = Math.min(clock.getDelta(), .05), t = clock.elapsedTime;
+                                root.rotation.set(rotX, rotY, 0);          // the coin turns on its own; drag the background to look around
+                                if (!(dragging && mode === 'coin')) { coinA += (Math.round(coinA / TAU) * TAU - coinA) * Math.min(1, dt * 4); }   // released: return to the front face
+                                coin.rotation.set(0, coinA, 0);
+                                if (!(dragging && mode === 'scene')) {
+                                    rotX += (0.5 - rotX) * Math.min(1, dt * 1.8);
+                                    rotY += (0 - rotY) * Math.min(1, dt * 1.8);
+                                    ringV += (ringDir * RING_BASE - ringV) * (1 - Math.exp(-dt / 3.5));
+                                }
+                                root.updateMatrixWorld(true);
+
+                                const h = dragging ? null : pick();
+                                const h = dragging ? null : pick(), hc = !dragging && !h && pickCoin();
+                                if (h !== hovered) {
+                                    hovered = h;
+                                    if (h && h !== selected) { tip.innerHTML = '<b>' + h.userData.flag.n + '</b> · ' + h.userData.flag.t; tip.style.opacity = 1; dom.style.cursor = 'pointer'; }
+                                    else { tip.style.opacity = 0; dom.style.cursor = (h ? 'grab' : ''); }
                                     if (h && h !== selected) { tip.innerHTML = '<b>' + h.userData.flag.n + '</b> · ' + h.userData.flag.t; tip.style.opacity = 1; }
                                     else { tip.style.opacity = 0; }
                                 }
-                                if (hovered && hovered === selected) tip.style.opacity = 0;
-                                dom.style.cursor = dragging ? (mode === 'ball' || mode === 'coin' || mode === 'scene' ? 'grabbing' : '') : (h && h !== selected ? 'pointer' : (h || hc ? 'grab' : ''));
-
-                                camera.getWorldDirection(Wd); Wt.copy(camera.position).addScaledVector(Wd, 7.5);
-                                const phone = camera.aspect < 1;   // selected flag flies to the exact middle of the screen
-                                balls.forEach(b => {
-                                    const u = b.userData, isSel = b === selected;
-                                    u.angle += ringV * dt;                                     // its slot in the ring keeps moving, so it can rejoin in order
-                                    Lo.set(Math.cos(u.angle) * u.r, 0, Math.sin(u.angle) * u.r);
-                                    u.sel = clamp(u.sel + (isSel ? 1 : -1) * dt / .75, 0, 1);   // faster fly-in / fly-back
-                                    const e = ease(clamp(u.sel, 0, 1));
-                                    Wo.copy(Lo); b.parent.localToWorld(Wo);
-                                    const d = Wo.distanceTo(camera.position);
-                                    const depth = clamp(1.28 - (d - 10) / 16, .75, 1.25);
-                                    if (e > .001) { Wp.lerpVectors(Wo, Wt, e); b.position.copy(b.parent.worldToLocal(Wp)); }
-                                    else b.position.copy(Lo);
-                                    const base = depth * (b === hovered && !isSel ? 1.25 : 1);
-                                    const selS = phone ? 1.15 : 1.55; const target = base + (Math.max(selS, base) - base) * e;
-                                    u.scale += (target - u.scale) * .15; b.scale.setScalar(u.scale);
-                                    { const L = u.sel > .001 ? 1 : 0; if (u.lay !== L) { u.lay = L; b.traverse(o => o.layers.set(L)); } }   // flying/open flag is drawn on the sharp top canvas
-                                    b.updateMatrixWorld(true);
-                                    // name always sits straight above the ball's centre, whatever the ring's tilt
-                                    b.getWorldPosition(Wp); Wp.y += BALL_R * u.scale + .54; u.label.position.copy(b.worldToLocal(Wp));
-
-                                    // spin physics: flick speed → spin speed, eases out over SPIN_T seconds, holding stops it
-                                    if (isSel) {
-                                        if (dragging && mode === 'ball') {           // follow the finger smoothly instead of jumping
-                                            const k = Math.min(1, dt * 16); u.spinY += (u.tY - u.spinY) * k; u.spinX += (u.tX - u.spinX) * k;
-                                        } else {
-                                            if (u.wD > 0) {                          // flick: spins on, slowing smoothly over its whole duration
-                                                u.wAge += dt; const f = 1 - u.wAge / u.wD;
-                                                if (f <= 0) { u.wD = 0; u.idle = 0; }
-                                                else { const m = f * f; u.spinY += u.w0Y * m * dt; u.spinX += u.w0X * m * dt; }
-                                            } else {                               // finished (or just dragged): glide back to the flag's normal upright pose
-                                                u.idle = (u.idle || 0) + dt;
-                                                if (u.idle > .5) {
-                                                    const k = Math.min(1, dt * 2.6), T = 6.2832;
-                                                    u.spinY += (Math.round(u.spinY / T) * T - u.spinY) * k; u.spinX += (Math.round(u.spinX / T) * T - u.spinX) * k;
-                                                }
-                                            }
-                                            u.tY = u.spinY; u.tX = u.spinX;
-                                        }
-                                    } else { // ease the flag back to upright once released
-                                        u.wX = 0; u.wY = 0;
-                                        u.spinY += (Math.round(u.spinY / 6.2832) * 6.2832 - u.spinY) * Math.min(1, dt * 4);
-                                        u.spinX += (Math.round(u.spinX / 6.2832) * 6.2832 - u.spinX) * Math.min(1, dt * 4);
-                                    }
-                                    const sw = 0;   // flags hold still in their slot: no sway or wobble
-                                    u.holder.lookAt(camera.position);
-                                    u.holder.rotateY(Math.sin(t * .9 + u.phase) * sw + u.spinY);
-                                    u.holder.rotateX(Math.sin(t * .7 + u.phase) * sw * .3 + u.spinX);
-
-                                    const lab = u.label.material;
-                                    const want = u.sel > .05 ? 0 : 1;   // ring names always shown; the open flag gets the big gold title instead
-                                    lab.opacity += (want - lab.opacity) * .12;
-                                    if (u.halo) { u.halo.material.opacity += ((isSel ? 1 : .7) - u.halo.material.opacity) * .12; }
-                                });
-                                // gold title under the open flag
-                                {
-                                    const titleEl = document.getElementById('flag-globe-title'), txt = document.getElementById('flag-globe-title-txt');
-                                    if (selected) {
-                                        const u = selected.userData; if (txt.textContent !== u.flag.n) txt.textContent = u.flag.n;
-                                        const H = wrap.clientHeight, pxu = (H / 2) / (Math.tan(camera.fov * Math.PI / 360) * 7.5);
-                                        titleEl.style.top = (H / 2 + BALL_R * u.scale * pxu + 18) + 'px'; titleEl.classList.toggle('on', u.sel > .85);
-                                    }
-                                    else titleEl.classList.remove('on');
-                                }
-                                // blur + fade the world behind while a flag is open; the flag itself (layer 1) stays sharp on the top canvas
-                                const wantBlur = selected ? 'blur(11px)' : 'none', wantOp = selected ? '.45' : '1';
-                                if (dom.style.filter !== wantBlur) { dom.style.filter = wantBlur; dom.style.opacity = wantOp; }
-                                camera.layers.set(0); renderer.render(scene, camera);
-                                camera.layers.set(1); renderer2.render(scene, camera); camera.layers.set(0);
-                                requestAnimationFrame(frame);
+                                if (h && h !== selected) { tip.innerHTML = '<b>' + h.userData.flag.n + '</b> · ' + h.userData.flag.t; tip.style.opacity = 1; }
+                                else { tip.style.opacity = 0; }
                             }
-scene.traverse(o => { if (o.isLight) o.layers.enable(1); });
+                            if (hovered && hovered === selected) tip.style.opacity = 0;
+                            dom.style.cursor = dragging ? (mode === 'ball' || mode === 'coin' || mode === 'scene' ? 'grabbing' : '') : (h && h !== selected ? 'pointer' : (h || hc ? 'grab' : ''));
+                            if (hovered && hovered === selected) tip.style.opacity = 0;
+                            dom.style.cursor = dragging ? (mode === 'ball' || mode === 'coin' || mode === 'scene' ? 'grabbing' : '') : (h && h !== selected ? 'pointer' : (h || hc ? 'grab' : ''));
+
+                            camera.getWorldDirection(Wd); Wt.copy(camera.position).addScaledVector(Wd, 7.5);
+                            const phone = camera.aspect < 1;   // selected flag flies to the exact middle of the screen
+                            balls.forEach(b => {
+                                const u = b.userData, isSel = b === selected;
+                                u.angle += ringV * dt;                                     // its slot in the ring keeps moving, so it can rejoin in order
+                                Lo.set(Math.cos(u.angle) * u.r, 0, Math.sin(u.angle) * u.r);
+                                u.sel = clamp(u.sel + (isSel ? 1 : -1) * dt / .75, 0, 1);   // faster fly-in / fly-back
+                                const e = ease(clamp(u.sel, 0, 1));
+                                Wo.copy(Lo); b.parent.localToWorld(Wo);
+                                const d = Wo.distanceTo(camera.position);
+                                const depth = clamp(1.28 - (d - 10) / 16, .75, 1.25);
+                                if (e > .001) { Wp.lerpVectors(Wo, Wt, e); b.position.copy(b.parent.worldToLocal(Wp)); }
+                                else b.position.copy(Lo);
+                                const base = depth * (b === hovered && !isSel ? 1.25 : 1);
+                                const selS = phone ? 1.15 : 1.55; const target = base + (Math.max(selS, base) - base) * e;
+                                u.scale += (target - u.scale) * .15; b.scale.setScalar(u.scale);
+                                { const L = u.sel > .001 ? 1 : 0; if (u.lay !== L) { u.lay = L; b.traverse(o => o.layers.set(L)); } }   // flying/open flag is drawn on the sharp top canvas
+                                b.updateMatrixWorld(true);
+                                // name always sits straight above the ball's centre, whatever the ring's tilt
+                                b.getWorldPosition(Wp); Wp.y += BALL_R * u.scale + .54; u.label.position.copy(b.worldToLocal(Wp));
+
+                                // spin physics: flick speed → spin speed, eases out over SPIN_T seconds, holding stops it
+                                if (isSel) {
+                                    if (dragging && mode === 'ball') {           // follow the finger smoothly instead of jumping
+                                        const k = Math.min(1, dt * 16); u.spinY += (u.tY - u.spinY) * k; u.spinX += (u.tX - u.spinX) * k;
+                                    } else {
+                                        if (u.wD > 0) {                          // flick: spins on, slowing smoothly over its whole duration
+                                            u.wAge += dt; const f = 1 - u.wAge / u.wD;
+                                            if (f <= 0) { u.wD = 0; u.idle = 0; }
+                                            else { const m = f * f; u.spinY += u.w0Y * m * dt; u.spinX += u.w0X * m * dt; }
+                                        } else {                               // finished (or just dragged): glide back to the flag's normal upright pose
+                                            u.idle = (u.idle || 0) + dt;
+                                            if (u.idle > .5) {
+                                                const k = Math.min(1, dt * 2.6), T = 6.2832;
+                                                u.spinY += (Math.round(u.spinY / T) * T - u.spinY) * k; u.spinX += (Math.round(u.spinX / T) * T - u.spinX) * k;
+                                            }
+                                        }
+                                        u.tY = u.spinY; u.tX = u.spinX;
+                                    }
+                                } else { // ease the flag back to upright once released
+                                    u.wX = 0; u.wY = 0;
+                                    u.spinY += (Math.round(u.spinY / 6.2832) * 6.2832 - u.spinY) * Math.min(1, dt * 4);
+                                    u.spinX += (Math.round(u.spinX / 6.2832) * 6.2832 - u.spinX) * Math.min(1, dt * 4);
+                                }
+                                const sw = 0;   // flags hold still in their slot: no sway or wobble
+                                u.holder.lookAt(camera.position);
+                                u.holder.rotateY(Math.sin(t * .9 + u.phase) * sw + u.spinY);
+                                u.holder.rotateX(Math.sin(t * .7 + u.phase) * sw * .3 + u.spinX);
+
+                                const lab = u.label.material;
+                                const want = u.sel > .05 ? 0 : 1;   // ring names always shown; the open flag gets the big gold title instead
+                                lab.opacity += (want - lab.opacity) * .12;
+                                if (u.halo) { u.halo.material.opacity += ((isSel ? 1 : .7) - u.halo.material.opacity) * .12; }
+                            });
+                            // gold title under the open flag
+                            {
+                                const titleEl = document.getElementById('flag-globe-title'), txt = document.getElementById('flag-globe-title-txt');
+                                if (selected) {
+                                    const u = selected.userData; if (txt.textContent !== u.flag.n) txt.textContent = u.flag.n;
+                                    const H = wrap.clientHeight, pxu = (H / 2) / (Math.tan(camera.fov * Math.PI / 360) * 7.5);
+                                    titleEl.style.top = (H / 2 + BALL_R * u.scale * pxu + 18) + 'px'; titleEl.classList.toggle('on', u.sel > .85);
+                                }
+                                else titleEl.classList.remove('on');
+                            }
+                            // blur + fade the world behind while a flag is open; the flag itself (layer 1) stays sharp on the top canvas
+                            const wantBlur = selected ? 'blur(11px)' : 'none', wantOp = selected ? '.45' : '1';
+                            if (dom.style.filter !== wantBlur) { dom.style.filter = wantBlur; dom.style.opacity = wantOp; }
+                            camera.layers.set(0); renderer.render(scene, camera);
+                            camera.layers.set(1); renderer2.render(scene, camera); camera.layers.set(0);
+                            requestAnimationFrame(frame);
+                            }
+                            scene.traverse(o => { if (o.isLight) o.layers.enable(1); });
                             frame();
 
                             if (typeof ResizeObserver !== 'undefined') { new ResizeObserver(resize).observe(wrap); }
