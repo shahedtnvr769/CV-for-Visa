@@ -11,7 +11,7 @@
     <link
         href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=Dancing+Script:wght@500;700&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Lora:ital,wght@0,400;0,600;1,400&family=Merriweather:ital,wght@0,300;0,400;0,700;1,300&family=Montserrat:wght@400;500;600;700&family=Oswald:wght@400;500;600;700&family=Outfit:wght@300;400;500;600;700;800&family=PT+Serif:ital,wght@0,400;0,700;1,400&family=Cormorant+Garamond:wght@400;600;700&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Poppins:wght@300;400;500;600;700&family=Roboto:wght@300;400;500;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,200..900;1,8..60,200..900&display=swap"
         rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=69.0">
+    <link rel="stylesheet" href="style.css?v=71.0">
     <!-- CRITICAL zero-flicker reload tab handler:
          Immediately detects if user is reloading a non-dashboard tab (via hash or storage)
          and ensures the correct tab is displayed instantly with 0ms flash of dashboard. -->
@@ -41,6 +41,9 @@
          This guarantees that no hidden fixed overlay covers the screen on load or swallows the first tap. -->
     <style>
         #settings-modal.hidden,
+        #modal-account-details.hidden,
+        #modal-profile-customization.hidden,
+        #modal-preference-settings.hidden,
         #add-module-modal.hidden,
         #save-document-modal.hidden,
         #privacy-consent-banner.hidden,
@@ -362,42 +365,83 @@
 
             <!-- User Profile Dropdown -->
             <div class="user-profile-container" id="user-profile-container">
-                <div class="user-profile" id="user-profile">
-                    <img src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=100"
-                        alt="User Avatar" class="avatar" id="header-user-avatar">
-                </div>
-                <div class="user-profile-menu" id="user-profile-menu">
-                    <div class="user-menu-info">
-                        <div class="user-menu-name" id="user-menu-name">Guest User</div>
-                        <div class="user-menu-email" id="user-menu-email">guest@example.com</div>
+                <button type="button" class="user-profile" id="user-profile" aria-haspopup="true" aria-expanded="false">
+                    <span class="user-profile-avatar-wrap">
+                        <img src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=100"
+                            alt="User Avatar" class="avatar" id="header-user-avatar">
+                        <span class="user-online-dot" aria-hidden="true"></span>
+                    </span>
+                    <span class="user-trigger-meta">
+                        <span class="user-trigger-name" id="user-trigger-name">Guest User</span>
+                        <span class="user-trigger-email" id="user-trigger-email">guest@example.com</span>
+                    </span>
+                    <svg class="user-trigger-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="6 9 12 15 18 9"></polyline>
+                    </svg>
+                </button>
+                <div class="user-profile-menu" id="user-profile-menu" role="menu">
+                    <div class="user-menu-header">
+                        <img src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=100"
+                            alt="User Avatar" class="user-menu-avatar" id="menu-user-avatar">
+                        <div class="user-menu-info">
+                            <div class="user-menu-name" id="user-menu-name">Guest User</div>
+                            <div class="user-menu-email" id="user-menu-email">guest@example.com</div>
+                        </div>
                     </div>
                     <div class="user-menu-divider"></div>
-                    <a href="#" class="user-menu-item" id="btn-open-settings"
-                        style="display: flex; align-items: center; gap: 8px; padding: 10px 14px; text-decoration: none; color: #334155; font-size: 13px; font-weight: 500;">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                            stroke-linecap="round" stroke-linejoin="round" class="menu-icon"
-                            style="width: 16px; height: 16px;">
-                            <circle cx="12" cy="12" r="3"></circle>
-                            <path
-                                d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z">
-                            </path>
-                        </svg>
-                        <span>Account Settings</span>
-                    </a>
-                    <a href="#" class="user-menu-item hidden" id="menu-item-admin"
-                        style="display: flex; align-items: center; gap: 8px; padding: 10px 14px; text-decoration: none; color: #dc2626; font-size: 13px; font-weight: 600;">
-                        <span style="font-size: 15px;">👑</span>
-                        <span>Admin Control Center</span>
-                    </a>
-                    <a href="#" class="user-menu-item" id="btn-logout">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                            stroke-linecap="round" stroke-linejoin="round" class="menu-icon">
-                            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
-                            <polyline points="16 17 21 12 16 7"></polyline>
-                            <line x1="21" y1="12" x2="9" y2="12"></line>
-                        </svg>
-                        <span>Sign Out</span>
-                    </a>
+                    <div class="user-menu-group">
+                        <a href="#" class="user-menu-item" id="btn-account-details" role="menuitem">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                                stroke-linecap="round" stroke-linejoin="round" class="menu-icon">
+                                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                                <circle cx="12" cy="7" r="4"></circle>
+                            </svg>
+                            <span>Account Details</span>
+                        </a>
+                        <a href="#" class="user-menu-item" id="btn-profile-customization" role="menuitem">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                                stroke-linecap="round" stroke-linejoin="round" class="menu-icon">
+                                <circle cx="13.5" cy="6.5" r=".5" fill="currentColor"></circle>
+                                <circle cx="17.5" cy="10.5" r=".5" fill="currentColor"></circle>
+                                <circle cx="8.5" cy="7.5" r=".5" fill="currentColor"></circle>
+                                <circle cx="6.5" cy="12.5" r=".5" fill="currentColor"></circle>
+                                <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"></path>
+                            </svg>
+                            <span>Profile Customization</span>
+                        </a>
+                        <a href="#" class="user-menu-item" id="btn-open-settings" role="menuitem">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                                stroke-linecap="round" stroke-linejoin="round" class="menu-icon">
+                                <line x1="4" y1="21" x2="4" y2="14"></line>
+                                <line x1="4" y1="10" x2="4" y2="3"></line>
+                                <line x1="12" y1="21" x2="12" y2="12"></line>
+                                <line x1="12" y1="8" x2="12" y2="3"></line>
+                                <line x1="20" y1="21" x2="20" y2="16"></line>
+                                <line x1="20" y1="12" x2="20" y2="3"></line>
+                                <line x1="1" y1="14" x2="7" y2="14"></line>
+                                <line x1="9" y1="8" x2="15" y2="8"></line>
+                                <line x1="17" y1="16" x2="23" y2="16"></line>
+                            </svg>
+                            <span>Preferences/Settings</span>
+                        </a>
+                        <a href="#" class="user-menu-item user-menu-admin hidden" id="menu-item-admin" role="menuitem">
+                            <span style="font-size: 15px; width: 16px; text-align: center;">👑</span>
+                            <span>Admin Control Center</span>
+                        </a>
+                    </div>
+                    <div class="user-menu-divider"></div>
+                    <div class="user-menu-footer">
+                        <a href="#" class="user-menu-item user-menu-logout" id="btn-logout" role="menuitem">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                                stroke-linecap="round" stroke-linejoin="round" class="menu-icon">
+                                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+                                <polyline points="16 17 21 12 16 7"></polyline>
+                                <line x1="21" y1="12" x2="9" y2="12"></line>
+                            </svg>
+                            <span>Log Out</span>
+                        </a>
+                    </div>
                 </div>
             </div>
         </div>
@@ -4076,8 +4120,287 @@
         </div>
     </div>
 
-    <script src="app.js?v=88.0"></script>
-    <script src="app.js?v=89.0"></script>
+    <!-- 1. Account Details Modal -->
+    <div id="modal-account-details" class="upm-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="upm-account-title">
+        <div class="upm-card">
+            <div class="upm-header">
+                <div>
+                    <h3 class="upm-title" id="upm-account-title">Account Details</h3>
+                    <p class="upm-subtitle">Manage your personal information and security</p>
+                </div>
+                <button type="button" class="upm-close-btn" data-upm-close="modal-account-details" aria-label="Close">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                </button>
+            </div>
+            <form id="form-account-details" class="upm-body">
+                <div class="upm-summary-card">
+                    <div class="upm-summary-left">
+                        <img src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=100" alt="User Avatar" class="upm-summary-avatar" id="ad-avatar-preview">
+                        <div class="upm-summary-meta">
+                            <div class="upm-summary-name" id="ad-summary-name">User</div>
+                            <div class="upm-summary-email" id="ad-summary-email">user@example.com</div>
+                        </div>
+                    </div>
+                    <span class="upm-verified-pill" id="ad-verified-badge">✓ Verified</span>
+                </div>
+
+                <div class="upm-field">
+                    <label for="ad-full-name" class="upm-label">Full Name</label>
+                    <input type="text" id="ad-full-name" class="upm-input" placeholder="Enter your full name" required>
+                </div>
+
+                <div class="upm-field">
+                    <label for="ad-email-address" class="upm-label">Email Address</label>
+                    <input type="email" id="ad-email-address" class="upm-input upm-input-readonly" readonly>
+                </div>
+
+                <div class="upm-field">
+                    <label for="ad-phone-number" class="upm-label">Phone Number</label>
+                    <input type="tel" id="ad-phone-number" class="upm-input" placeholder="+1 (555) 234-8910">
+                </div>
+
+                <div class="upm-section-divider"></div>
+                <div class="upm-section-caption">Security</div>
+
+                <div class="upm-security-stack">
+                    <button type="button" class="upm-security-row upm-security-action" id="ad-toggle-password-row">
+                        <div class="upm-security-left">
+                            <span class="upm-security-icon">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+                            </span>
+                            <div>
+                                <div class="upm-row-title">Change Password</div>
+                                <div class="upm-row-desc">Update your account password</div>
+                            </div>
+                        </div>
+                        <svg class="upm-chevron-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                    </button>
+
+                    <div id="ad-password-box" class="upm-password-expand hidden">
+                        <label for="ad-new-password" class="upm-label">New Password (leave blank to keep current)</label>
+                        <input type="password" id="ad-new-password" class="upm-input" placeholder="Minimum 6 characters">
+                    </div>
+
+                    <div class="upm-security-row">
+                        <div class="upm-security-left">
+                            <span class="upm-security-icon">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><path d="M9 12l2 2 4-4"></path></svg>
+                            </span>
+                            <div>
+                                <div class="upm-row-title">Two-Factor Authentication (2FA)</div>
+                                <div class="upm-row-desc">Extra layer of security for your account</div>
+                            </div>
+                        </div>
+                        <label class="upm-switch">
+                            <input type="checkbox" id="ad-2fa-toggle">
+                            <span class="upm-slider"></span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="upm-footer upm-footer-end">
+                    <button type="button" class="upm-btn-secondary" data-upm-close="modal-account-details">Cancel</button>
+                    <button type="submit" class="upm-btn-primary" id="btn-save-account-details">Save Changes</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 2. Profile Customization Modal -->
+    <div id="modal-profile-customization" class="upm-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="upm-custom-title">
+        <div class="upm-card upm-card-wide">
+            <div class="upm-header">
+                <div>
+                    <h3 class="upm-title" id="upm-custom-title">Profile Customization</h3>
+                    <p class="upm-subtitle">Personalize how others see you across the workspace</p>
+                </div>
+                <button type="button" class="upm-close-btn" data-upm-close="modal-profile-customization" aria-label="Close">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                </button>
+            </div>
+            <form id="form-profile-customization" class="upm-body">
+                <div class="upm-avatar-banner-card">
+                    <div class="upm-avatar-banner-left">
+                        <div class="upm-avatar-wrap-lg">
+                            <img src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=100" alt="Profile Preview" id="pc-avatar-preview">
+                            <span class="upm-online-badge" aria-hidden="true"></span>
+                        </div>
+                        <div>
+                            <div class="upm-row-title">Avatar &amp; Banner</div>
+                            <div class="upm-row-desc">Recommended square PNG or JPG, at least 400×400px.</div>
+                        </div>
+                    </div>
+                    <div class="upm-avatar-actions">
+                        <label for="pc-avatar-input" class="upm-btn-outline-sm">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+                            <span>Upload New Photo</span>
+                        </label>
+                        <input type="file" id="pc-avatar-input" accept="image/*" style="display: none;">
+                        <button type="button" class="upm-btn-danger-soft" id="pc-remove-avatar">Remove</button>
+                    </div>
+                </div>
+
+                <div class="upm-grid-2">
+                    <div class="upm-field">
+                        <label for="pc-display-name" class="upm-label">Display Name</label>
+                        <input type="text" id="pc-display-name" class="upm-input" placeholder="Your display name" required>
+                    </div>
+                    <div class="upm-field">
+                        <label for="pc-role-title" class="upm-label">Role / Title</label>
+                        <input type="text" id="pc-role-title" class="upm-input" placeholder="e.g. Visa Applicant / Designer">
+                    </div>
+                </div>
+
+                <div class="upm-field">
+                    <div class="upm-label-row">
+                        <label for="pc-bio" class="upm-label">Bio</label>
+                        <span class="upm-char-hint" id="pc-bio-count">160 characters max</span>
+                    </div>
+                    <textarea id="pc-bio" class="upm-textarea" rows="3" maxlength="160" placeholder="Write a short bio about yourself..."></textarea>
+                </div>
+
+                <div class="upm-section-divider"></div>
+
+                <div class="upm-grid-2 upm-align-center">
+                    <div class="upm-field">
+                        <span class="upm-label">Accent Color</span>
+                        <div class="upm-swatch-row" id="pc-accent-swatches">
+                            <button type="button" class="upm-swatch active" data-color="#0f172a" style="background: #0f172a;" aria-label="Midnight Slate"></button>
+                            <button type="button" class="upm-swatch" data-color="#e5d45c" style="background: #e5d45c;" aria-label="Warm Gold"></button>
+                            <button type="button" class="upm-swatch" data-color="#4ade80" style="background: #4ade80;" aria-label="Emerald Mint"></button>
+                            <button type="button" class="upm-swatch" data-color="#475569" style="background: #475569;" aria-label="Cool Slate"></button>
+                        </div>
+                    </div>
+                    <div class="upm-field">
+                        <span class="upm-label">Interface Density</span>
+                        <div class="upm-density-group" id="pc-density-group">
+                            <button type="button" class="upm-density-btn" data-density="compact">Compact</button>
+                            <button type="button" class="upm-density-btn active" data-density="comfortable">Comfortable</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="upm-footer upm-footer-end">
+                    <button type="button" class="upm-btn-secondary" data-upm-close="modal-profile-customization">Cancel</button>
+                    <button type="submit" class="upm-btn-primary" id="btn-save-profile-custom">Save Profile</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 3. Preference Settings Modal -->
+    <div id="modal-preference-settings" class="upm-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="upm-pref-title">
+        <div class="upm-card upm-card-wide">
+            <div class="upm-header">
+                <div>
+                    <h3 class="upm-title" id="upm-pref-title">Preference Settings</h3>
+                    <p class="upm-subtitle">Configure your workspace, notifications, and privacy</p>
+                </div>
+                <button type="button" class="upm-close-btn" data-upm-close="modal-preference-settings" aria-label="Close">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                </button>
+            </div>
+            <form id="form-preference-settings" class="upm-body">
+                <div class="upm-group-heading">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+                    <span>NOTIFICATIONS</span>
+                </div>
+                <div class="upm-grouped-box">
+                    <div class="upm-toggle-row">
+                        <div>
+                            <div class="upm-row-title">Email Notifications</div>
+                            <div class="upm-row-desc">Receive updates on project activity and mentions</div>
+                        </div>
+                        <label class="upm-switch">
+                            <input type="checkbox" id="pref-email-notif" checked>
+                            <span class="upm-slider"></span>
+                        </label>
+                    </div>
+                    <div class="upm-toggle-row">
+                        <div>
+                            <div class="upm-row-title">Push Notifications</div>
+                            <div class="upm-row-desc">Real-time desktop alerts for urgent tasks</div>
+                        </div>
+                        <label class="upm-switch">
+                            <input type="checkbox" id="pref-push-notif" checked>
+                            <span class="upm-slider"></span>
+                        </label>
+                    </div>
+                    <div class="upm-toggle-row">
+                        <div>
+                            <div class="upm-row-title">Weekly Digest</div>
+                            <div class="upm-row-desc">Summary of workspace metrics every Monday morning</div>
+                        </div>
+                        <label class="upm-switch">
+                            <input type="checkbox" id="pref-weekly-digest">
+                            <span class="upm-slider"></span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="upm-group-heading">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
+                    <span>REGIONAL &amp; LANGUAGE</span>
+                </div>
+                <div class="upm-grid-2">
+                    <div class="upm-field">
+                        <label for="pref-language" class="upm-label">Language</label>
+                        <select id="pref-language" class="upm-select">
+                            <option value="en-US">English (US)</option>
+                            <option value="en-GB">English (UK)</option>
+                            <option value="bn-BD">বাংলা (Bengali)</option>
+                        </select>
+                    </div>
+                    <div class="upm-field">
+                        <label for="pref-timezone" class="upm-label">Timezone</label>
+                        <select id="pref-timezone" class="upm-select">
+                            <option value="Asia/Dhaka">Bangladesh Standard Time (BST)</option>
+                            <option value="America/Los_Angeles">Pacific Time (PT)</option>
+                            <option value="Europe/London">London (GMT/BST)</option>
+                            <option value="UTC">UTC</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="upm-group-heading">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
+                    <span>PRIVACY</span>
+                </div>
+                <div class="upm-grouped-box">
+                    <div class="upm-toggle-row">
+                        <div>
+                            <div class="upm-row-title">Show Online Status</div>
+                            <div class="upm-row-desc">Let team members see when you are active</div>
+                        </div>
+                        <label class="upm-switch">
+                            <input type="checkbox" id="pref-online-status" checked>
+                            <span class="upm-slider"></span>
+                        </label>
+                    </div>
+                    <div class="upm-toggle-row">
+                        <div>
+                            <div class="upm-row-title">Allow Analytics</div>
+                            <div class="upm-row-desc">Share anonymous usage data to help improve the workspace</div>
+                        </div>
+                        <label class="upm-switch">
+                            <input type="checkbox" id="pref-allow-analytics">
+                            <span class="upm-slider"></span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="upm-footer upm-footer-between">
+                    <button type="button" class="upm-btn-ghost" id="btn-reset-preferences">Reset to Default</button>
+                    <div class="upm-footer-actions">
+                        <button type="button" class="upm-btn-secondary" data-upm-close="modal-preference-settings">Cancel</button>
+                        <button type="submit" class="upm-btn-primary" id="btn-save-preferences">Save Preferences</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="app.js?v=92.0"></script>
 </body>
 
 </html>

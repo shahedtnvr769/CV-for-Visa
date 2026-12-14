@@ -3048,11 +3048,15 @@ function initAuthGate() {
             localStorage.setItem("current_user", sessionUser);
             localStorage.setItem("cv_user_auth", sessionUser);
 
-            // Update User Name and Email in dropdown
+            // Update User Name and Email in dropdown & trigger pill
             const menuName = document.getElementById("user-menu-name");
             const menuEmail = document.getElementById("user-menu-email");
+            const triggerName = document.getElementById("user-trigger-name");
+            const triggerEmail = document.getElementById("user-trigger-email");
             if (menuName) menuName.textContent = user.name || "User";
             if (menuEmail) menuEmail.textContent = user.email || "";
+            if (triggerName) triggerName.textContent = user.name || "User";
+            if (triggerEmail) triggerEmail.textContent = user.email || "";
 
             // Toggle Admin tab if admin user
             const adminTab = document.getElementById("tab-admin");
@@ -24489,6 +24493,10 @@ function initAuthSystem() {
                 document.body.classList.add("logged-in");
                 if (userMenuName) userMenuName.textContent = user.name || "User";
                 if (userMenuEmail) userMenuEmail.textContent = user.email || "";
+                const triggerName = document.getElementById("user-trigger-name");
+                const triggerEmail = document.getElementById("user-trigger-email");
+                if (triggerName) triggerName.textContent = user.name || "User";
+                if (triggerEmail) triggerEmail.textContent = user.email || "";
                 localStorage.setItem("current_user", savedUserStr);
                 localStorage.setItem("cv_user_auth", savedUserStr);
 
@@ -24505,16 +24513,18 @@ function initAuthSystem() {
                     else menuAdminItem.classList.add("hidden");
                 }
 
-                // Update Header Avatar Image
-                const headerAvatar = document.getElementById("header-user-avatar");
-                if (headerAvatar) {
-                    headerAvatar.onerror = function () {
-                        this.onerror = null;
-                        this.src = DEFAULT_AVATAR_URL;
-                    };
-                    const validAvatar = (user.avatar && typeof user.avatar === "string" && user.avatar.trim()) ? user.avatar.trim() : DEFAULT_AVATAR_URL;
-                    headerAvatar.src = validAvatar;
-                }
+                // Update Header & Menu Avatar Images
+                const validAvatar = (user.avatar && typeof user.avatar === "string" && user.avatar.trim()) ? user.avatar.trim() : DEFAULT_AVATAR_URL;
+                ["header-user-avatar", "menu-user-avatar"].forEach((avId) => {
+                    const avEl = document.getElementById(avId);
+                    if (avEl) {
+                        avEl.onerror = function () {
+                            this.onerror = null;
+                            this.src = DEFAULT_AVATAR_URL;
+                        };
+                        avEl.src = validAvatar;
+                    }
+                });
 
                 // Verify in background if user still exists in Supabase
                 validateCurrentSessionWithSupabase();
@@ -25463,12 +25473,14 @@ function initAuthSystem() {
         if (pBtn) {
             pBtn.addEventListener("click", (e) => {
                 e.stopPropagation();
-                userProfileContainer.classList.toggle("open");
+                const isOpen = userProfileContainer.classList.toggle("open");
+                pBtn.setAttribute("aria-expanded", isOpen ? "true" : "false");
             });
 
             document.addEventListener("click", (e) => {
                 if (!userProfileContainer.contains(e.target)) {
                     userProfileContainer.classList.remove("open");
+                    pBtn.setAttribute("aria-expanded", "false");
                 }
             });
         }
@@ -28719,11 +28731,9 @@ function initSettingsSystem() {
         settingsBtn.addEventListener("click", openSettingsModal);
     }
 
-    if (openSettingsMenuItem) {
-        openSettingsMenuItem.addEventListener("click", (e) => {
-            e.preventDefault();
-            openSettingsModal();
-        });
+    // Keep legacy #settings-btn wired if present; dropdown items now open the 3 dedicated modals
+    if (settingsBtn) {
+        settingsBtn.addEventListener("click", openSettingsModal);
     }
 
     if (closeSettingsBtn) closeSettingsBtn.addEventListener("click", closeSettingsModal);
@@ -28847,18 +28857,22 @@ function initSettingsSystem() {
             console.warn("Local storage write notice:", err);
         }
 
-        // Update UI elements in Header
+        // Update UI elements in Header & Dropdown Menu
         const userMenuName = document.getElementById("user-menu-name");
         if (userMenuName) userMenuName.textContent = newName;
+        const triggerName = document.getElementById("user-trigger-name");
+        if (triggerName) triggerName.textContent = newName;
 
-        const headerAvatar = document.getElementById("header-user-avatar");
-        if (headerAvatar) {
-            headerAvatar.onerror = function () {
-                this.onerror = null;
-                this.src = DEFAULT_AVATAR_URL;
-            };
-            headerAvatar.src = user.avatar || DEFAULT_AVATAR_URL;
-        }
+        ["header-user-avatar", "menu-user-avatar"].forEach((avId) => {
+            const avEl = document.getElementById(avId);
+            if (avEl) {
+                avEl.onerror = function () {
+                    this.onerror = null;
+                    this.src = DEFAULT_AVATAR_URL;
+                };
+                avEl.src = user.avatar || DEFAULT_AVATAR_URL;
+            }
+        });
 
         if (submitBtn) {
             submitBtn.disabled = false;
@@ -28920,6 +28934,393 @@ function initSettingsSystem() {
     }
 }
 
+function initProfilePopupsSystem() {
+    const MODAL_IDS = ["modal-account-details", "modal-profile-customization", "modal-preference-settings"];
+
+    function getCurrentUserObj() {
+        const raw = localStorage.getItem("current_user") || localStorage.getItem("cv_user_auth");
+        if (!raw) return null;
+        try { return JSON.parse(raw); } catch (e) { return null; }
+    }
+
+    function requireLoggedInUser() {
+        const u = getCurrentUserObj();
+        if (!u) {
+            if (typeof showToast === "function") showToast("Please log in first.", "info");
+            if (typeof openAuthModal === "function") openAuthModal("login");
+            return null;
+        }
+        return u;
+    }
+
+    function closeDropdownMenu() {
+        const container = document.getElementById("user-profile-container");
+        const triggerBtn = document.getElementById("user-profile");
+        if (container) container.classList.remove("open");
+        if (triggerBtn) triggerBtn.setAttribute("aria-expanded", "false");
+    }
+
+    function openProfileModal(id) {
+        MODAL_IDS.forEach((mid) => {
+            const el = document.getElementById(mid);
+            if (el) el.classList.add("hidden");
+        });
+        const target = document.getElementById(id);
+        if (target) {
+            target.classList.remove("hidden");
+        }
+        closeDropdownMenu();
+    }
+
+    function closeProfileModal(id) {
+        const target = document.getElementById(id);
+        if (target) target.classList.add("hidden");
+    }
+
+    function persistUserSessionAndSync(updatedUser, newPassword = "") {
+        const serialized = JSON.stringify(updatedUser);
+        localStorage.setItem("current_user", serialized);
+        localStorage.setItem("cv_user_auth", serialized);
+
+        ["registered_users", "cv_registered_users"].forEach((key) => {
+            try {
+                const list = JSON.parse(localStorage.getItem(key) || "[]");
+                const idx = list.findIndex((x) => x.email && updatedUser.email && x.email.toLowerCase() === updatedUser.email.toLowerCase());
+                if (idx !== -1) {
+                    list[idx] = { ...list[idx], ...updatedUser };
+                    localStorage.setItem(key, JSON.stringify(list));
+                }
+            } catch (e) { }
+        });
+
+        const validAvatar = (updatedUser.avatar && typeof updatedUser.avatar === "string" && updatedUser.avatar.trim())
+            ? updatedUser.avatar.trim()
+            : DEFAULT_AVATAR_URL;
+        const displayName = updatedUser.name || "User";
+
+        ["user-menu-name", "user-trigger-name"].forEach((id) => {
+            const el = document.getElementById(id);
+            if (el) el.textContent = displayName;
+        });
+        ["header-user-avatar", "menu-user-avatar"].forEach((id) => {
+            const el = document.getElementById(id);
+            if (el) {
+                el.onerror = function () { this.onerror = null; this.src = DEFAULT_AVATAR_URL; };
+                el.src = validAvatar;
+            }
+        });
+
+        (async () => {
+            try {
+                const payload = {
+                    name: displayName,
+                    last_login: new Date().toISOString(),
+                    avatar_url: updatedUser.avatar || null
+                };
+                if (newPassword) payload.password = newPassword;
+                if (typeof window.updateUserProfileInSupabase === "function") {
+                    await window.updateUserProfileInSupabase(updatedUser.email, payload);
+                } else if (typeof updateUserProfileInSupabase === "function") {
+                    await updateUserProfileInSupabase(updatedUser.email, payload);
+                }
+            } catch (e) { }
+        })();
+    }
+
+    // Close handlers for all 3 modals (X button, Cancel button, backdrop click, Escape key)
+    document.querySelectorAll("[data-upm-close]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            closeProfileModal(btn.getAttribute("data-upm-close"));
+        });
+    });
+    MODAL_IDS.forEach((mid) => {
+        const overlay = document.getElementById(mid);
+        if (overlay) {
+            overlay.addEventListener("click", (e) => {
+                if (e.target === overlay) closeProfileModal(mid);
+            });
+        }
+    });
+    document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") {
+            MODAL_IDS.forEach(closeProfileModal);
+        }
+    });
+
+    // --- 1. ACCOUNT DETAILS ---
+    const btnAccountDetails = document.getElementById("btn-account-details");
+    const formAccountDetails = document.getElementById("form-account-details");
+    const adTogglePwdBtn = document.getElementById("ad-toggle-password-row");
+    const adPwdBox = document.getElementById("ad-password-box");
+
+    if (adTogglePwdBtn && adPwdBox) {
+        adTogglePwdBtn.addEventListener("click", () => {
+            const isHidden = adPwdBox.classList.toggle("hidden");
+            adTogglePwdBtn.classList.toggle("expanded", !isHidden);
+            if (!isHidden) {
+                const pwdIn = document.getElementById("ad-new-password");
+                if (pwdIn) pwdIn.focus();
+            }
+        });
+    }
+
+    if (btnAccountDetails) {
+        btnAccountDetails.addEventListener("click", (e) => {
+            e.preventDefault();
+            const u = requireLoggedInUser();
+            if (!u) return;
+
+            const validAvatar = (u.avatar && typeof u.avatar === "string" && u.avatar.trim()) ? u.avatar.trim() : DEFAULT_AVATAR_URL;
+            const av = document.getElementById("ad-avatar-preview");
+            if (av) {
+                av.onerror = function () { this.onerror = null; this.src = DEFAULT_AVATAR_URL; };
+                av.src = validAvatar;
+            }
+            const sName = document.getElementById("ad-summary-name");
+            const sEmail = document.getElementById("ad-summary-email");
+            const vBadge = document.getElementById("ad-verified-badge");
+            const fName = document.getElementById("ad-full-name");
+            const fEmail = document.getElementById("ad-email-address");
+            const fPhone = document.getElementById("ad-phone-number");
+            const f2fa = document.getElementById("ad-2fa-toggle");
+            const fPwd = document.getElementById("ad-new-password");
+
+            if (sName) sName.textContent = u.name || "User";
+            if (sEmail) sEmail.textContent = u.email || "";
+            if (vBadge) {
+                const isAdm = u.email && u.email.toLowerCase().trim() === "shahedtnvr769@gmail.com";
+                vBadge.textContent = isAdm ? "👑 Administrator" : "✓ Verified";
+            }
+            if (fName) fName.value = u.name || "";
+            if (fEmail) fEmail.value = u.email || "";
+            if (fPhone) fPhone.value = u.phone || "";
+            if (f2fa) f2fa.checked = !!u.twoFactorEnabled;
+            if (fPwd) fPwd.value = "";
+            if (adPwdBox) adPwdBox.classList.add("hidden");
+            if (adTogglePwdBtn) adTogglePwdBtn.classList.remove("expanded");
+
+            openProfileModal("modal-account-details");
+        });
+    }
+
+    if (formAccountDetails) {
+        formAccountDetails.addEventListener("submit", (e) => {
+            e.preventDefault();
+            const u = requireLoggedInUser();
+            if (!u) return;
+
+            const newName = (document.getElementById("ad-full-name")?.value || "").trim() || u.name || "User";
+            const newPhone = (document.getElementById("ad-phone-number")?.value || "").trim();
+            const twoFactorEnabled = !!document.getElementById("ad-2fa-toggle")?.checked;
+            const newPwd = (document.getElementById("ad-new-password")?.value || "").trim();
+
+            if (newPwd && newPwd.length < 6) {
+                if (typeof showToast === "function") showToast("Password must be at least 6 characters.", "error");
+                return;
+            }
+
+            const updated = { ...u, name: newName, phone: newPhone, twoFactorEnabled };
+            if (newPwd) updated.password = newPwd;
+            persistUserSessionAndSync(updated, newPwd);
+            closeProfileModal("modal-account-details");
+            if (typeof showToast === "function") showToast("Account details saved! 🎉", "success");
+        });
+    }
+
+    // --- 2. PROFILE CUSTOMIZATION ---
+    const btnProfileCustom = document.getElementById("btn-profile-customization");
+    const formProfileCustom = document.getElementById("form-profile-customization");
+    const pcAvatarInput = document.getElementById("pc-avatar-input");
+    const pcAvatarPreview = document.getElementById("pc-avatar-preview");
+    const pcRemoveAvatar = document.getElementById("pc-remove-avatar");
+    const pcBioInput = document.getElementById("pc-bio");
+    const pcBioCount = document.getElementById("pc-bio-count");
+    let pcTempAvatar = null;
+    let pcSelectedAccent = "#0f172a";
+    let pcSelectedDensity = "comfortable";
+
+    function updateBioCounter() {
+        if (!pcBioInput || !pcBioCount) return;
+        const left = 160 - (pcBioInput.value || "").length;
+        pcBioCount.textContent = left < 160 ? `${left} characters left` : "160 characters max";
+    }
+    if (pcBioInput) pcBioInput.addEventListener("input", updateBioCounter);
+
+    if (pcAvatarInput) {
+        pcAvatarInput.addEventListener("change", (e) => {
+            const file = e.target.files && e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                pcTempAvatar = ev.target.result;
+                if (pcAvatarPreview) pcAvatarPreview.src = pcTempAvatar;
+            };
+            reader.readAsDataURL(file);
+        });
+    }
+
+    if (pcRemoveAvatar) {
+        pcRemoveAvatar.addEventListener("click", () => {
+            pcTempAvatar = null;
+            if (pcAvatarPreview) pcAvatarPreview.src = DEFAULT_AVATAR_URL;
+            if (pcAvatarInput) pcAvatarInput.value = "";
+        });
+    }
+
+    document.querySelectorAll("#pc-accent-swatches .upm-swatch").forEach((sw) => {
+        sw.addEventListener("click", () => {
+            document.querySelectorAll("#pc-accent-swatches .upm-swatch").forEach((x) => x.classList.remove("active"));
+            sw.classList.add("active");
+            pcSelectedAccent = sw.getAttribute("data-color") || "#0f172a";
+        });
+    });
+
+    document.querySelectorAll("#pc-density-group .upm-density-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            document.querySelectorAll("#pc-density-group .upm-density-btn").forEach((x) => x.classList.remove("active"));
+            btn.classList.add("active");
+            pcSelectedDensity = btn.getAttribute("data-density") || "comfortable";
+        });
+    });
+
+    if (btnProfileCustom) {
+        btnProfileCustom.addEventListener("click", (e) => {
+            e.preventDefault();
+            const u = requireLoggedInUser();
+            if (!u) return;
+
+            pcTempAvatar = u.avatar || null;
+            const validAvatar = (u.avatar && typeof u.avatar === "string" && u.avatar.trim()) ? u.avatar.trim() : DEFAULT_AVATAR_URL;
+            if (pcAvatarPreview) {
+                pcAvatarPreview.onerror = function () { this.onerror = null; this.src = DEFAULT_AVATAR_URL; };
+                pcAvatarPreview.src = validAvatar;
+            }
+            const dName = document.getElementById("pc-display-name");
+            const rTitle = document.getElementById("pc-role-title");
+            if (dName) dName.value = u.name || "";
+            if (rTitle) rTitle.value = u.title || "";
+            if (pcBioInput) pcBioInput.value = u.bio || "";
+            updateBioCounter();
+
+            pcSelectedAccent = u.accentColor || "#0f172a";
+            document.querySelectorAll("#pc-accent-swatches .upm-swatch").forEach((sw) => {
+                sw.classList.toggle("active", sw.getAttribute("data-color") === pcSelectedAccent);
+            });
+
+            pcSelectedDensity = u.interfaceDensity || "comfortable";
+            document.querySelectorAll("#pc-density-group .upm-density-btn").forEach((btn) => {
+                btn.classList.toggle("active", btn.getAttribute("data-density") === pcSelectedDensity);
+            });
+
+            openProfileModal("modal-profile-customization");
+        });
+    }
+
+    if (formProfileCustom) {
+        formProfileCustom.addEventListener("submit", (e) => {
+            e.preventDefault();
+            const u = requireLoggedInUser();
+            if (!u) return;
+
+            const newName = (document.getElementById("pc-display-name")?.value || "").trim() || u.name || "User";
+            const newTitle = (document.getElementById("pc-role-title")?.value || "").trim();
+            const newBio = (pcBioInput?.value || "").trim();
+
+            const updated = {
+                ...u,
+                name: newName,
+                title: newTitle,
+                bio: newBio,
+                avatar: pcTempAvatar,
+                accentColor: pcSelectedAccent,
+                interfaceDensity: pcSelectedDensity
+            };
+            persistUserSessionAndSync(updated);
+            closeProfileModal("modal-profile-customization");
+            if (typeof showToast === "function") showToast("Profile customization saved! ✨", "success");
+        });
+    }
+
+    // --- 3. PREFERENCE SETTINGS ---
+    const btnPrefSettings = document.getElementById("btn-open-settings");
+    const formPrefSettings = document.getElementById("form-preference-settings");
+    const btnResetPrefs = document.getElementById("btn-reset-preferences");
+
+    const DEFAULT_PREFS = {
+        emailNotif: true,
+        pushNotif: true,
+        weeklyDigest: false,
+        language: "en-US",
+        timezone: "Asia/Dhaka",
+        showOnlineStatus: true,
+        allowAnalytics: false
+    };
+
+    function getPrefStorageKey(email) {
+        return "cv_user_preferences_" + (email || "guest").toLowerCase().trim();
+    }
+
+    function loadPrefsIntoForm(prefs) {
+        const p = { ...DEFAULT_PREFS, ...prefs };
+        const elEmail = document.getElementById("pref-email-notif");
+        const elPush = document.getElementById("pref-push-notif");
+        const elDigest = document.getElementById("pref-weekly-digest");
+        const elLang = document.getElementById("pref-language");
+        const elTz = document.getElementById("pref-timezone");
+        const elOnline = document.getElementById("pref-online-status");
+        const elAnalytics = document.getElementById("pref-allow-analytics");
+
+        if (elEmail) elEmail.checked = !!p.emailNotif;
+        if (elPush) elPush.checked = !!p.pushNotif;
+        if (elDigest) elDigest.checked = !!p.weeklyDigest;
+        if (elLang) elLang.value = p.language || "en-US";
+        if (elTz) elTz.value = p.timezone || "Asia/Dhaka";
+        if (elOnline) elOnline.checked = !!p.showOnlineStatus;
+        if (elAnalytics) elAnalytics.checked = !!p.allowAnalytics;
+    }
+
+    if (btnPrefSettings) {
+        btnPrefSettings.addEventListener("click", (e) => {
+            e.preventDefault();
+            const u = requireLoggedInUser();
+            if (!u) return;
+
+            let saved = {};
+            try { saved = JSON.parse(localStorage.getItem(getPrefStorageKey(u.email)) || "{}"); } catch (err) { }
+            loadPrefsIntoForm(saved);
+            openProfileModal("modal-preference-settings");
+        });
+    }
+
+    if (btnResetPrefs) {
+        btnResetPrefs.addEventListener("click", () => {
+            loadPrefsIntoForm(DEFAULT_PREFS);
+            if (typeof showToast === "function") showToast("Preferences reset to default.", "info");
+        });
+    }
+
+    if (formPrefSettings) {
+        formPrefSettings.addEventListener("submit", (e) => {
+            e.preventDefault();
+            const u = requireLoggedInUser();
+            if (!u) return;
+
+            const prefs = {
+                emailNotif: !!document.getElementById("pref-email-notif")?.checked,
+                pushNotif: !!document.getElementById("pref-push-notif")?.checked,
+                weeklyDigest: !!document.getElementById("pref-weekly-digest")?.checked,
+                language: document.getElementById("pref-language")?.value || "en-US",
+                timezone: document.getElementById("pref-timezone")?.value || "Asia/Dhaka",
+                showOnlineStatus: !!document.getElementById("pref-online-status")?.checked,
+                allowAnalytics: !!document.getElementById("pref-allow-analytics")?.checked
+            };
+            localStorage.setItem(getPrefStorageKey(u.email), JSON.stringify(prefs));
+            closeProfileModal("modal-preference-settings");
+            if (typeof showToast === "function") showToast("Preferences saved successfully! ✅", "success");
+        });
+    }
+}
+
 // --- Initialize All System Components (Single Safe Execution) ---
 let isAppInitialized = false;
 function initApp() {
@@ -28932,6 +29333,7 @@ function initApp() {
     if (typeof initLivePresenceTracking === "function") initLivePresenceTracking();
     initAdminPanel();
     initSettingsSystem();
+    if (typeof initProfilePopupsSystem === "function") initProfilePopupsSystem();
     if (typeof initSaveDocumentModal === "function") initSaveDocumentModal();
     if (typeof initNotificationCenter === "function") initNotificationCenter();
     if (typeof initLanguageDropdown === "function") initLanguageDropdown();
