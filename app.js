@@ -26144,6 +26144,7 @@ function promoteGuestSessionToUserAccount(userEmail) {
     }
     if (typeof applyAdminFilters === "function") {
         applyAdminFilters();
+        if (typeof renderAdminActivityAnalytics === "function") renderAdminActivityAnalytics(adminAnalyticsRange);
     }
 }
 
@@ -26163,6 +26164,7 @@ function updateLiveStatusInDom() {
     const isAdminVisible = adminView && !adminView.classList.contains("hidden");
     if (isAdminVisible || (Array.isArray(adminUsersCache) && adminUsersCache.length > 0) || livePresenceGuestMap.size > 0) {
         applyAdminFilters();
+        if (typeof renderAdminActivityAnalytics === "function") renderAdminActivityAnalytics(adminAnalyticsRange);
     }
 }
 
@@ -26424,6 +26426,7 @@ async function initLivePresenceTracking() {
                             if (Array.isArray(latestGuests)) {
                                 adminGuestsCache = latestGuests;
                                 applyAdminFilters();
+        if (typeof renderAdminActivityAnalytics === "function") renderAdminActivityAnalytics(adminAnalyticsRange);
                             }
                         } catch (e) {}
                     }, 950);
@@ -27888,6 +27891,180 @@ function applyAdminFilters() {
     }
 }
 
+let adminAnalyticsRange = "weekly";
+let inspectorFreqRange = "monthly";
+
+function renderAdminActivityAnalytics(range = adminAnalyticsRange) {
+    adminAnalyticsRange = range || "weekly";
+    const chartEl = document.getElementById("admin-analytics-chart");
+    const titleEl = document.getElementById("admin-analytics-chart-title");
+    const sessionsEl = document.getElementById("admin-analytics-active-sessions");
+    if (!chartEl) return;
+
+    const users = Array.isArray(adminUsersCache) ? adminUsersCache : [];
+    const guests = Array.isArray(adminGuestsCache) ? adminGuestsCache : [];
+    const liveTotal = users.filter(u => u._isOnline).length + guests.filter(g => g._isOnline).length;
+    if (sessionsEl) sessionsEl.textContent = String(liveTotal);
+
+    const now = new Date();
+    const curYear = now.getFullYear();
+    const curMonth = now.getMonth();
+    const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+    let buckets = [];
+
+    if (adminAnalyticsRange === "monthly") {
+        if (titleEl) titleEl.textContent = `Monthly Access (${curYear})`;
+        const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+        buckets = months.map((label, mIdx) => {
+            const isFuture = mIdx > curMonth;
+            if (isFuture) return { label, u: 0, g: 0, isFuture: true };
+            const uCnt = users.filter(u => {
+                const d = new Date(u.last_login || u.created_at || "");
+                return !isNaN(d) && d.getFullYear() === curYear && d.getMonth() === mIdx;
+            }).length;
+            const gCnt = guests.filter(g => {
+                const d = new Date(g.last_active || g.created_at || "");
+                return !isNaN(d) && d.getFullYear() === curYear && d.getMonth() === mIdx;
+            }).length;
+            return { label, u: uCnt, g: gCnt, isFuture: false };
+        });
+    } else if (adminAnalyticsRange === "yearly") {
+        if (titleEl) titleEl.textContent = `Yearly Access (${curYear - 2}–${curYear})`;
+        buckets = [curYear - 2, curYear - 1, curYear].map((yr) => {
+            const uCnt = users.filter(u => {
+                const d = new Date(u.last_login || u.created_at || "");
+                return !isNaN(d) && d.getFullYear() === yr;
+            }).length;
+            const gCnt = guests.filter(g => {
+                const d = new Date(g.last_active || g.created_at || "");
+                return !isNaN(d) && d.getFullYear() === yr;
+            }).length;
+            return { label: String(yr), u: uCnt, g: gCnt, isFuture: false };
+        });
+    } else {
+        const satIndex = (now.getDay() + 1) % 7; // 0=Sat, 1=Sun, 2=Mon, ..., 6=Fri
+        const firstOfMonth = new Date(curYear, curMonth, 1);
+        const firstSatOffset = (firstOfMonth.getDay() + 1) % 7;
+        const weekOfMonth = Math.ceil((now.getDate() + firstSatOffset) / 7);
+        if (titleEl) titleEl.textContent = `Week ${weekOfMonth} · ${monthNames[curMonth]} ${curYear}`;
+
+        const weekStart = new Date(curYear, curMonth, now.getDate() - satIndex, 0, 0, 0, 0);
+        const todayEnd = new Date(curYear, curMonth, now.getDate(), 23, 59, 59, 999);
+        const satDayLabels = ["Sat", "Sun", "Mon", "Tue", "Wed", "Thu", "Fri"];
+
+        buckets = satDayLabels.map((label, pos) => {
+            const isFuture = pos > satIndex;
+            if (isFuture) return { label, u: 0, g: 0, isFuture: true };
+            const uCnt = users.filter(u => {
+                const d = new Date(u.last_login || u.created_at || "");
+                return !isNaN(d) && d >= weekStart && d <= todayEnd && ((d.getDay() + 1) % 7) === pos;
+            }).length;
+            const gCnt = guests.filter(g => {
+                const d = new Date(g.last_active || g.created_at || "");
+                return !isNaN(d) && d >= weekStart && d <= todayEnd && ((d.getDay() + 1) % 7) === pos;
+            }).length;
+            return { label, u: uCnt, g: gCnt, isFuture: false };
+        });
+    }
+
+    const maxVal = Math.max(4, ...buckets.map(b => Math.max(b.u, b.g)));
+    chartEl.innerHTML = `<div class="admin-bar-grid" style="grid-template-columns: repeat(${buckets.length}, minmax(36px, 1fr));">` +
+        buckets.map(b => {
+            const uPct = b.isFuture ? 8 : (b.u === 0 ? 4 : Math.max(10, Math.round((b.u / maxVal) * 84)));
+            const gPct = b.isFuture ? 8 : (b.g === 0 ? 4 : Math.max(10, Math.round((b.g / maxVal) * 84)));
+            return `
+                <div class="admin-bar-col${b.isFuture ? " is-future" : ""}">
+                    <div class="admin-bar-pair">
+                        <div class="admin-bar-item admin-bar-users" style="height: ${uPct}%" title="${b.isFuture ? "Upcoming" : "Registered Users: " + b.u}">
+                            ${b.isFuture ? "" : `<span class="admin-bar-num">${b.u}</span>`}
+                        </div>
+                        <div class="admin-bar-item admin-bar-guests" style="height: ${gPct}%" title="${b.isFuture ? "Upcoming" : "Guest Visitors: " + b.g}">
+                            ${b.isFuture ? "" : `<span class="admin-bar-num">${b.g}</span>`}
+                        </div>
+                    </div>
+                    <span class="admin-bar-label">${b.label}</span>
+                </div>`;
+        }).join("") + `</div>`;
+}
+
+function renderInspectorLoginFrequency(user, range = inspectorFreqRange) {
+    inspectorFreqRange = range || "monthly";
+    const chartEl = document.getElementById("inspector-login-freq-chart");
+    const badgeEl = document.getElementById("inspector-login-freq-badge");
+    if (!chartEl || !user) return;
+
+    // Gather real, deduplicated activity timestamps for this user
+    const cleanEmail = (user.email || "").toLowerCase().trim();
+    const seenMinutes = new Set();
+    const events = [];
+    const pushTs = (raw) => {
+        if (!raw) return;
+        const d = new Date(raw);
+        if (isNaN(d)) return;
+        const key = Math.floor(d.getTime() / 60000);
+        if (!seenMinutes.has(key)) {
+            seenMinutes.add(key);
+            events.push(d);
+        }
+    };
+    pushTs(user.created_at);
+    pushTs(user.last_login);
+    (adminCvsCache || []).forEach((cv) => {
+        const cvEmail = (cv.user_email || cv.email || "").toLowerCase().trim();
+        if (cvEmail && cvEmail === cleanEmail) {
+            pushTs(cv.created_at);
+            pushTs(cv.updated_at);
+        }
+    });
+
+    const now = new Date();
+    const curYear = now.getFullYear();
+    const curMonth = now.getMonth();
+    let bars = [];
+    let totalCount = 0;
+
+    if (inspectorFreqRange === "daily") {
+        const satIndex = (now.getDay() + 1) % 7;
+        const weekStart = new Date(curYear, curMonth, now.getDate() - satIndex, 0, 0, 0, 0);
+        const todayEnd = new Date(curYear, curMonth, now.getDate(), 23, 59, 59, 999);
+        const satDayLabels = ["Sat", "Sun", "Mon", "Tue", "Wed", "Thu", "Fri"];
+        bars = satDayLabels.map((lbl, pos) => {
+            const isFuture = pos > satIndex;
+            if (isFuture) return { label: lbl, val: 0, isFuture: true };
+            const val = events.filter(d => d >= weekStart && d <= todayEnd && ((d.getDay() + 1) % 7) === pos).length;
+            return { label: lbl, val, isFuture: false };
+        });
+        totalCount = bars.reduce((s, x) => s + x.val, 0);
+        if (badgeEl) badgeEl.textContent = `${totalCount} ${totalCount === 1 ? "activity" : "activities"} (This Week)`;
+    } else if (inspectorFreqRange === "yearly") {
+        bars = [curYear - 2, curYear - 1, curYear].map(yr => ({
+            label: String(yr),
+            val: events.filter(d => d.getFullYear() === yr).length,
+            isFuture: false
+        }));
+        totalCount = bars.reduce((s, x) => s + x.val, 0);
+        if (badgeEl) badgeEl.textContent = `${totalCount} ${totalCount === 1 ? "activity" : "activities"} (${curYear - 2}–${curYear})`;
+    } else {
+        const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+        bars = months.map((lbl, mIdx) => {
+            const isFuture = mIdx > curMonth;
+            if (isFuture) return { label: lbl, val: 0, isFuture: true };
+            const val = events.filter(d => d.getFullYear() === curYear && d.getMonth() === mIdx).length;
+            return { label: lbl, val, isFuture: false };
+        });
+        totalCount = bars.reduce((s, x) => s + x.val, 0);
+        if (badgeEl) badgeEl.textContent = `${totalCount} ${totalCount === 1 ? "activity" : "activities"} (${curYear})`;
+    }
+
+    const maxV = Math.max(1, ...bars.map(b => b.val));
+    chartEl.style.gridTemplateColumns = `repeat(${bars.length}, 1fr)`;
+    chartEl.innerHTML = bars.map(b => {
+        const isPeak = !b.isFuture && b.val > 0 && b.val === maxV;
+        const hPct = b.isFuture ? 10 : (b.val === 0 ? 6 : Math.max(18, Math.round((b.val / maxV) * 86)));
+        return `<div class="admin-freq-col${b.isFuture ? " is-future" : ""}">${b.isFuture ? "" : `<span class="admin-freq-num">${b.val}</span>`}<div class="admin-freq-bar${isPeak ? " peak" : ""}" style="height: ${hPct}%" title="${b.isFuture ? "Upcoming" : b.label + ": " + b.val}"></div><span class="admin-freq-label">${b.label}</span></div>`;
+    }).join("");
+}
+
 async function renderAdminPanel() {
     const usersTbody = document.getElementById("admin-users-tbody");
     const usersMobileList = document.getElementById("admin-users-mobile-list");
@@ -27927,6 +28104,7 @@ async function renderAdminPanel() {
         adminGuestsCache = Array.isArray(guests) ? guests : [];
 
         applyAdminFilters();
+        if (typeof renderAdminActivityAnalytics === "function") renderAdminActivityAnalytics(adminAnalyticsRange);
 
         if (currentInspectedUserEmail) {
             const inspectorModal = document.getElementById("admin-user-inspector-modal");
@@ -27951,6 +28129,8 @@ function openAdminUserInspector(userEmail) {
     currentInspectedUserEmail = cleanEmail;
     const modal = document.getElementById("admin-user-inspector-modal");
     if (!modal) return;
+
+    renderInspectorLoginFrequency(user, inspectorFreqRange);
 
     const avatarWrap = document.getElementById("inspector-avatar-wrap");
     const nameEl = document.getElementById("inspector-user-name");
@@ -28170,6 +28350,51 @@ function initAdminPanel() {
         });
     }
 
+    const exportLogsBtn = document.getElementById("btn-admin-export-logs");
+    if (exportLogsBtn) {
+        exportLogsBtn.addEventListener("click", () => {
+            try {
+                const payload = {
+                    exportedAt: new Date().toISOString(),
+                    registeredUsers: adminUsersCache || [],
+                    guestVisitors: adminGuestsCache || [],
+                    savedCvsCount: (adminCvsCache || []).length
+                };
+                const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = `cvflow-admin-logs-${new Date().toISOString().slice(0, 10)}.json`;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                URL.revokeObjectURL(url);
+                if (typeof showToast === "function") showToast("Admin logs exported! 📥", "success");
+            } catch (err) {
+                if (typeof showToast === "function") showToast("Failed to export logs.", "error");
+            }
+        });
+    }
+
+    document.querySelectorAll("#admin-analytics-tabs .admin-range-tab").forEach((tab) => {
+        tab.addEventListener("click", () => {
+            document.querySelectorAll("#admin-analytics-tabs .admin-range-tab").forEach((t) => t.classList.remove("active"));
+            tab.classList.add("active");
+            renderAdminActivityAnalytics(tab.getAttribute("data-analytics-range") || "weekly");
+        });
+    });
+
+    document.querySelectorAll("#inspector-freq-tabs .admin-range-tab").forEach((tab) => {
+        tab.addEventListener("click", () => {
+            document.querySelectorAll("#inspector-freq-tabs .admin-range-tab").forEach((t) => t.classList.remove("active"));
+            tab.classList.add("active");
+            const range = tab.getAttribute("data-inspector-freq") || "monthly";
+            const u = (adminUsersCache || []).find(x => (x.email || "").toLowerCase().trim() === currentInspectedUserEmail);
+            if (u) renderInspectorLoginFrequency(u, range);
+            else inspectorFreqRange = range;
+        });
+    });
+
     if (checkLiveBtn) {
         checkLiveBtn.addEventListener("click", () => {
             toggleLiveUsersFilter();
@@ -28212,10 +28437,12 @@ function initAdminPanel() {
                 inputEl.value = "";
                 onQueryChange("");
                 applyAdminFilters();
+        if (typeof renderAdminActivityAnalytics === "function") renderAdminActivityAnalytics(adminAnalyticsRange);
                 return;
             }
             onQueryChange(e.target.value || "");
             applyAdminFilters();
+        if (typeof renderAdminActivityAnalytics === "function") renderAdminActivityAnalytics(adminAnalyticsRange);
         });
 
         [50, 150, 400, 1000].forEach(delay => {
@@ -28225,6 +28452,7 @@ function initAdminPanel() {
                     onQueryChange("");
                     inputEl.setAttribute("readonly", "readonly");
                     applyAdminFilters();
+        if (typeof renderAdminActivityAnalytics === "function") renderAdminActivityAnalytics(adminAnalyticsRange);
                 }
             }, delay);
         });
@@ -28407,6 +28635,7 @@ function initAdminPanel() {
                 showToast(`Popup & guest data reset for ${guestId}.`, "success");
             }
             applyAdminFilters();
+        if (typeof renderAdminActivityAnalytics === "function") renderAdminActivityAnalytics(adminAnalyticsRange);
             return;
         }
 
@@ -28435,6 +28664,7 @@ function initAdminPanel() {
                 showToast(`Guest record ${guestId} deleted.`, "success");
             }
             applyAdminFilters();
+        if (typeof renderAdminActivityAnalytics === "function") renderAdminActivityAnalytics(adminAnalyticsRange);
             return;
         }
 
@@ -28591,6 +28821,7 @@ function initAdminPanel() {
                             if (Array.isArray(freshGuests)) {
                                 adminGuestsCache = freshGuests;
                                 applyAdminFilters();
+        if (typeof renderAdminActivityAnalytics === "function") renderAdminActivityAnalytics(adminAnalyticsRange);
                             }
                         } catch (e) {}
                     }
@@ -28609,6 +28840,7 @@ function initAdminPanel() {
                     if (Array.isArray(freshGuests)) {
                         adminGuestsCache = freshGuests;
                         applyAdminFilters();
+        if (typeof renderAdminActivityAnalytics === "function") renderAdminActivityAnalytics(adminAnalyticsRange);
                     }
                 } catch (e) {}
             }

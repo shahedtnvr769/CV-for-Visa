@@ -11,7 +11,7 @@
     <link
         href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=Dancing+Script:wght@500;700&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Lora:ital,wght@0,400;0,600;1,400&family=Merriweather:ital,wght@0,300;0,400;0,700;1,300&family=Montserrat:wght@400;500;600;700&family=Oswald:wght@400;500;600;700&family=Outfit:wght@300;400;500;600;700;800&family=PT+Serif:ital,wght@0,400;0,700;1,400&family=Cormorant+Garamond:wght@400;600;700&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Poppins:wght@300;400;500;600;700&family=Roboto:wght@300;400;500;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,200..900;1,8..60,200..900&display=swap"
         rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=71.0">
+    <link rel="stylesheet" href="style.css?v=73.0">
     <!-- CRITICAL zero-flicker reload tab handler:
          Immediately detects if user is reloading a non-dashboard tab (via hash or storage)
          and ensures the correct tab is displayed instantly with 0ms flash of dashboard. -->
@@ -3118,14 +3118,14 @@
                         <div class="admin-header-text">
                             <div class="admin-header-tag-wrap">
                                 <span class="admin-master-control-pill">
-                                    <span>👑</span> MASTER CONTROL
+                                    <span>•</span> MASTER CONTROL
                                 </span>
                             </div>
                             <h1 class="admin-main-title">Admin Control Center</h1>
                             <p class="admin-main-desc">Manage registered user accounts, passwords, and saved CV
                                 documents from Supabase</p>
                         </div>
-                        <div class="admin-header-actions">
+                        <div class="admin-header-actions admin-header-actions-col">
                             <button id="btn-refresh-admin" class="btn btn-admin-sync" type="button">
                                 <svg class="admin-icon-sync" id="adminSyncIcon" fill="none" stroke="currentColor"
                                     viewBox="0 0 24 24">
@@ -3133,8 +3133,9 @@
                                         d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
                                         stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
                                 </svg>
-                                <span id="adminSyncText">Refresh Supabase Data</span>
+                                <span id="adminSyncText">Sync Supabase Database</span>
                             </button>
+                            <span class="admin-sync-caption">Pulls latest Auth, Storage &amp; Telemetry</span>
                         </div>
                     </div>
 
@@ -3143,7 +3144,7 @@
                         <!-- KPI 1: Total Users -->
                         <div class="admin-kpi-card">
                             <div class="admin-kpi-top">
-                                <span class="admin-kpi-label">Total Users</span>
+                                <span class="admin-kpi-label">REGISTERED USERS (SUPABASE AUTH)</span>
                                 <span class="admin-kpi-live-pill" id="admin-live-status-pill">
                                     <span class="admin-live-pulse-dot"></span>
                                     <span id="admin-live-count-text">1 Live</span>
@@ -3152,11 +3153,6 @@
                             <div class="admin-kpi-bottom-row">
                                 <p class="admin-kpi-val" id="admin-user-count">0 Users</p>
                                 <button class="admin-btn-check-live" id="checkLiveUsersBtn" type="button">
-                                    <svg class="admin-icon-bolt" id="liveBtnIcon" fill="none" stroke="currentColor"
-                                        viewBox="0 0 24 24">
-                                        <path d="M13 10V3L4 14h7v7l9-11h-7z" stroke-linecap="round"
-                                            stroke-linejoin="round" stroke-width="2"></path>
-                                    </svg>
                                     <span id="liveBtnText">⚡ Check Live Users</span>
                                 </button>
                             </div>
@@ -3165,7 +3161,7 @@
                         <!-- KPI 2: Cloud Resumes -->
                         <div class="admin-kpi-card">
                             <div class="admin-kpi-top">
-                                <span class="admin-kpi-label">Cloud Resumes</span>
+                                <span class="admin-kpi-label">SAVED CLOUD RESUMES (STORAGE)</span>
                                 <span class="admin-kpi-sync-pill">100% Synced</span>
                             </div>
                             <div class="admin-kpi-bottom-row">
@@ -3176,7 +3172,7 @@
                         <!-- KPI 3: Database Latency -->
                         <div class="admin-kpi-card">
                             <div class="admin-kpi-top">
-                                <span class="admin-kpi-label">Database Latency</span>
+                                <span class="admin-kpi-label">DATABASE QUERY LATENCY</span>
                             </div>
                             <div class="admin-kpi-bottom-row">
                                 <p class="admin-kpi-val" id="admin-db-latency">24 ms</p>
@@ -3186,7 +3182,7 @@
                         <!-- KPI 4: Master Admins -->
                         <div class="admin-kpi-card">
                             <div class="admin-kpi-top">
-                                <span class="admin-kpi-label">Master Admins</span>
+                                <span class="admin-kpi-label">MASTER ADMIN ACCOUNTS</span>
                                 <span class="admin-kpi-role-pill">Super Role</span>
                             </div>
                             <div class="admin-kpi-bottom-row">
@@ -3195,6 +3191,52 @@
                         </div>
                     </div>
                 </header>
+
+                <!-- Activity Analytics Section -->
+                <section class="admin-content-section" id="activityAnalyticsSection" data-purpose="activity-analytics-card">
+                    <div class="admin-section-header">
+                        <div class="admin-section-title-wrap">
+                            <div class="admin-section-icon-box admin-icon-box-slate">
+                                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path d="M18 20V10M12 20V4M6 20v-6" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
+                                </svg>
+                            </div>
+                            <div>
+                                <div class="admin-section-title-row">
+                                    <h2 class="admin-section-title">Activity Analytics</h2>
+                                    <span class="admin-kpi-live-pill">
+                                        <span class="admin-live-pulse-dot"></span>
+                                        <span>Live Telemetry</span>
+                                    </span>
+                                </div>
+                                <p class="admin-section-subtitle">Track user sessions, CV exports, and platform engagement across daily, monthly, and yearly intervals</p>
+                            </div>
+                        </div>
+                        <div class="admin-range-tabs" id="admin-analytics-tabs">
+                            <button type="button" class="admin-range-tab active" data-analytics-range="weekly">Weekly</button>
+                            <button type="button" class="admin-range-tab" data-analytics-range="monthly">Monthly</button>
+                            <button type="button" class="admin-range-tab" data-analytics-range="yearly">Yearly</button>
+                        </div>
+                    </div>
+
+                    <div class="admin-chart-frame">
+                        <div class="admin-chart-topbar">
+                            <div class="admin-chart-title" id="admin-analytics-chart-title">Weekly Access Counts: Registered Users vs. Guest Visitors</div>
+                            <div class="admin-chart-sessions-center">
+                                <div class="admin-chart-sessions-label">ACTIVE SESSIONS</div>
+                                <div class="admin-chart-sessions-val-row">
+                                    <span class="admin-chart-sessions-val" id="admin-analytics-active-sessions">0</span>
+                                    <span class="admin-chart-delta-pill">+18.4%</span>
+                                </div>
+                            </div>
+                            <div class="admin-chart-legend">
+                                <span class="admin-legend-item"><span class="admin-legend-dot legend-users"></span>Registered Users</span>
+                                <span class="admin-legend-item"><span class="admin-legend-dot legend-guests"></span>Guest Visitors</span>
+                            </div>
+                        </div>
+                        <div class="admin-chart-canvas-wrap" id="admin-analytics-chart"></div>
+                    </div>
+                </section>
 
                 <!-- Section 1: Registered User Accounts -->
                 <section class="admin-content-section" id="registeredUsersSection" data-purpose="user-accounts-card">
@@ -3267,7 +3309,7 @@
                 </section>
 
                 <!-- Section 2: Guest Visitors (Unregistered / Anonymous Access) -->
-                <section class="admin-content  -section" id="guestVisitorsSection" data-purpose="guest-visitors-card">
+                <section class="admin-content-section" id="guestVisitorsSection" data-purpose="guest-visitors-card">
                     <div class="admin-section-header">
                         <div class="admin-section-title-wrap">
                             <div class="admin-section-icon-box admin-icon-box-amber">
@@ -3281,12 +3323,11 @@
                             </div>
                             <div>
                                 <div class="admin-section-title-row">
-                                    <h2 class="admin-section-title">Guest Visitors (No Account)</h2>
+                                    <h2 class="admin-section-title">Guest Visitors (IP &amp; GPS Telemetry)</h2>
                                     <span class="admin-section-count-badge badge-amber" id="admin-guest-badge">0
                                         Guests</span>
                                 </div>
-                                <p class="admin-section-subtitle">Visitors who granted popup access without logging in
-                                    or registering</p>
+                                <p class="admin-section-subtitle">Live Session Monitor — Tracks unauthenticated visitors who granted popup access, including device, IP address, and GPS coordinates</p>
                             </div>
                         </div>
                         <div class="admin-search-wrap">
@@ -4064,6 +4105,22 @@
             </div>
 
             <div class="admin-inspector-body custom-scrollbar">
+                <!-- 0. Activity / Login Frequency -->
+                <div class="admin-inspector-section" id="inspector-activity-section">
+                    <div class="admin-inspector-section-title-row">
+                        <div class="admin-inspector-freq-head">
+                            <div class="admin-inspector-section-title">📈 Activity / Login Frequency</div>
+                            <span id="inspector-login-freq-badge" class="admin-inspector-freq-badge">0 logins (12m)</span>
+                        </div>
+                        <div class="admin-range-tabs admin-range-tabs-sm" id="inspector-freq-tabs">
+                            <button type="button" class="admin-range-tab" data-inspector-freq="daily">Daily</button>
+                            <button type="button" class="admin-range-tab active" data-inspector-freq="monthly">Monthly</button>
+                            <button type="button" class="admin-range-tab" data-inspector-freq="yearly">Yearly</button>
+                        </div>
+                    </div>
+                    <div id="inspector-login-freq-chart" class="admin-inspector-freq-chart"></div>
+                </div>
+
                 <!-- 1. Location & Network Block -->
                 <div class="admin-inspector-section">
                     <div class="admin-inspector-section-title">📍 Location, IP &amp; Device Details</div>
@@ -4400,7 +4457,7 @@
         </div>
     </div>
 
-    <script src="app.js?v=92.0"></script>
+    <script src="app.js?v=94.0"></script>
 </body>
 
 </html>
