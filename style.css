@@ -8413,9 +8413,11 @@ body.logged-in .btn-signup-header-trigger {
     .admin-inspector-overlay {
         padding: 10px;
     }
+
     .admin-inspector-body {
         padding: 14px;
     }
+
     .admin-inspector-controls-grid {
         grid-template-columns: 1fr;
     }
@@ -17626,11 +17628,11 @@ font[style] {
     transition: transform 0.2s ease;
 }
 
-.upm-switch input:checked + .upm-slider {
+.upm-switch input:checked+.upm-slider {
     background-color: #0f172a;
 }
 
-.upm-switch input:checked + .upm-slider::before {
+.upm-switch input:checked+.upm-slider::before {
     transform: translateX(18px);
 }
 
@@ -17824,7 +17826,7 @@ font[style] {
     padding: 13px 16px;
 }
 
-.upm-toggle-row + .upm-toggle-row {
+.upm-toggle-row+.upm-toggle-row {
     border-top: 1px solid #f1f5f9;
 }
 
