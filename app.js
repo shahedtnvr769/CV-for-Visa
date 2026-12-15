@@ -7159,11 +7159,15 @@ function setupCustomizerControls() {
 
         paper.addEventListener("blur", persistActiveLivePaperState, true);
 
-        // Real-time observer on paper to persist structural mutations (add/delete items, etc.)
+        // Real-time observer on paper to persist structural mutations (debounced to keep typing/clicks fast)
         let _mutTimer = null;
         const _paperObserver = new MutationObserver(() => {
+            if (paper.dataset.a4Syncing === "1") return;
             clearTimeout(_mutTimer);
-            _mutTimer = setTimeout(persistActiveLivePaperState, 40);
+            _mutTimer = setTimeout(() => {
+                if (paper.dataset.a4Syncing === "1") return;
+                persistActiveLivePaperState();
+            }, 350);
         });
         _paperObserver.observe(paper, { childList: true, subtree: true, characterData: true });
     }
@@ -24463,8 +24467,11 @@ function initAuthSystem() {
 
     // Helper: Real-time verification with Supabase (Live Session Watcher)
     let isVerifyingSession = false;
-    async function validateCurrentSessionWithSupabase() {
-        if (isVerifyingSession) return;
+    let lastSessionVerifyAt = 0;
+    async function validateCurrentSessionWithSupabase(force = false) {
+        if (isVerifyingSession || document.hidden) return;
+        const now = Date.now();
+        if (!force && (now - lastSessionVerifyAt) < 15000) return;
         const savedUserStr = localStorage.getItem("current_user") || localStorage.getItem("cv_user_auth");
         if (!savedUserStr) return;
         try {
@@ -24477,6 +24484,7 @@ function initAuthSystem() {
 
             if (typeof isUserActiveInSupabase === "function") {
                 isVerifyingSession = true;
+                lastSessionVerifyAt = now;
                 const isActive = await isUserActiveInSupabase(email);
                 isVerifyingSession = false;
 
@@ -24492,12 +24500,12 @@ function initAuthSystem() {
     window.validateCurrentSessionWithSupabase = validateCurrentSessionWithSupabase;
 
     // REAL-TIME AUTO LOGOUT WATCHERS:
-    // 1. Heartbeat check every 6 seconds on active page
+    // 1. Heartbeat check every 20 seconds on visible page
     setInterval(function() {
-        if (typeof isUserLoggedIn === "function" && isUserLoggedIn()) {
+        if (!document.hidden && typeof isUserLoggedIn === "function" && isUserLoggedIn()) {
             validateCurrentSessionWithSupabase();
         }
-    }, 6000);
+    }, 20000);
 
     // 2. Check instantly when user unlocks phone or switches back to tab
     window.addEventListener("focus", function() {
@@ -28931,6 +28939,7 @@ function initAdminPanel() {
 
     if (!window._adminGuestsPollInterval) {
         window._adminGuestsPollInterval = setInterval(async () => {
+            if (document.hidden) return;
             const av = document.getElementById("view-admin");
             if (!av || av.classList.contains("hidden")) return;
             if (typeof fetchGuestVisitorsFromSupabase === "function") {
