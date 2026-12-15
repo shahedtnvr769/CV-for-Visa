@@ -3769,32 +3769,45 @@ function setupDropdownListeners() {
     }
 
     if (dropdownContainer) {
-        // When mouse leaves the dropdown container, reset so it can reopen on next hover
+        // When mouse leaves the dropdown container on desktop, reset so it can reopen on next hover
         dropdownContainer.addEventListener("mouseleave", () => {
-            resetTemplatesDropdown();
+            if (window.innerWidth > 768) {
+                resetTemplatesDropdown();
+            }
         });
         dropdownContainer.addEventListener("mouseenter", () => {
-            resetTemplatesDropdown();
-        });
-    }
-
-    if (templatesTabBtn) {
-        templatesTabBtn.addEventListener("click", () => {
-            resetTemplatesDropdown();
-            if (dropdownContainer) {
-                dropdownContainer.classList.toggle("open");
+            if (window.innerWidth > 768) {
+                resetTemplatesDropdown();
             }
         });
     }
 
-    // Dismiss when clicking outside (only if dropdown is currently open)
-    document.addEventListener("click", (e) => {
-        if (dropdownContainer && dropdownContainer.classList.contains("open") && !dropdownContainer.contains(e.target)) {
-            dropdownContainer.classList.remove("open");
+    if (templatesTabBtn) {
+        templatesTabBtn.addEventListener("click", (e) => {
+            const isOpen = dropdownContainer && dropdownContainer.classList.contains("open");
+            if (isOpen && window.innerWidth <= 768) {
+                e.stopPropagation();
+                closeTemplatesDropdown();
+                return;
+            }
+            resetTemplatesDropdown();
+            if (dropdownContainer) {
+                dropdownContainer.classList.add("open");
+            }
+        });
+    }
+
+    // Dismiss when clicking or tapping anywhere outside the dropdown
+    const handleOutsideDropdownDismiss = (e) => {
+        if (!dropdownContainer || !dropdownMenu) return;
+        const isCurrentlyOpen = dropdownContainer.classList.contains("open") ||
+            (!dropdownContainer.classList.contains("force-closed") && window.getComputedStyle(dropdownMenu).visibility === "visible" && window.getComputedStyle(dropdownMenu).display !== "none");
+        if (isCurrentlyOpen && !dropdownContainer.contains(e.target)) {
             closeTemplatesDropdown();
-            setTimeout(resetTemplatesDropdown, 100);
         }
-    });
+    };
+    document.addEventListener("click", handleOutsideDropdownDismiss);
+    document.addEventListener("touchstart", handleOutsideDropdownDismiss, { passive: true });
 
     const dropdownItems = document.querySelectorAll(".dropdown-item");
     dropdownItems.forEach(item => {
@@ -27572,11 +27585,31 @@ function applyAdminFilters() {
         });
     }
 
+    // Deduplicate CVs by id and count CVs belonging to registered users so Control Center matches Registered Users table
+    const seenCvIds = new Set();
+    const dedupedCvs = [];
+    for (const c of adminCvsCache) {
+        if (c && c.id && !seenCvIds.has(c.id)) {
+            seenCvIds.add(c.id);
+            dedupedCvs.push(c);
+        }
+    }
+    adminCvsCache = dedupedCvs;
+
+    const registeredEmailSet = new Set(
+        adminUsersCache
+            .map(u => (u.email || "").toLowerCase().trim())
+            .filter(Boolean)
+    );
+    const activeUserCvsCount = adminUsersCache.length > 0
+        ? adminCvsCache.filter(c => c.user_email && registeredEmailSet.has(c.user_email.toLowerCase().trim())).length
+        : adminCvsCache.length;
+
     if (userCountEl) userCountEl.textContent = `${adminUsersCache.length} Users`;
     if (userBadgeEl) {
         userBadgeEl.textContent = isAdminLiveFilterActive ? `${filteredUsers.length} Live Users` : `${filteredUsers.length} Users`;
     }
-    if (cvCountEl) cvCountEl.textContent = `${adminCvsCache.length} CVs`;
+    if (cvCountEl) cvCountEl.textContent = `${activeUserCvsCount} CVs`;
 
     // Helper: count CVs belonging to a user's email
     const getUserCvsCount = (email) => {
@@ -28733,43 +28766,50 @@ function initAdminPanel() {
                     try { parsedSettings = JSON.parse(parsedSettings); } catch (err) { parsedSettings = {}; }
                 }
 
-                const rawCountry = (parsedSettings.country && parsedSettings.country !== "standard")
-                    ? parsedSettings.country
-                    : ((cv.country && cv.country !== "standard") ? cv.country : (parsedSettings.country || cv.country || "russia"));
+                const normalizeCountryKey = (val) => {
+                    if (!val || typeof val !== "string") return "";
+                    const low = val.trim().toLowerCase();
+                    if (!low || low === "standard") return "";
+                    if (low === "south korea") return "southkorea";
+                    return low;
+                };
+                let rawCountry = normalizeCountryKey(cv.country) || normalizeCountryKey(parsedSettings.country);
+                if (!rawCountry) {
+                    if (parsedCvData?.armyInfo || parsedCvData?.isBd3Cv) rawCountry = "bangladesh";
+                    else if (parsedCvData?.japanInfo) rawCountry = "japan";
+                    else if (parsedCvData?.koreaInfo) rawCountry = "southkorea";
+                    else rawCountry = "russia";
+                }
                 const rawTemplate = parsedSettings.templateId
                     || parsedSettings.template
-                    || ((cv.template && cv.template !== "standard") ? cv.template : null)
-                    || null;
+                    || ((cv.template && String(cv.template).toLowerCase() !== "standard") ? cv.template : null)
+                    || "modern-prof";
 
                 appState.currentDocId = cv.id;
                 appState.cvData = JSON.parse(JSON.stringify(parsedCvData));
                 appState.customizerSettings = JSON.parse(JSON.stringify(parsedSettings));
                 appState.selectedCountry = rawCountry;
                 appState.customizerSettings.country = rawCountry;
-                if (rawTemplate) {
-                    appState.selectedTemplate = rawTemplate;
-                    appState.customizerSettings.templateId = rawTemplate;
-                } else {
-                    appState.selectedTemplate = null;
+                appState.selectedTemplate = rawTemplate;
+                appState.customizerSettings.templateId = rawTemplate;
+                if (typeof COUNTRY_TEMPLATE_CONFIGS !== "undefined" && COUNTRY_TEMPLATE_CONFIGS[rawCountry]?.region) {
+                    appState.selectedRegion = COUNTRY_TEMPLATE_CONFIGS[rawCountry].region;
                 }
 
                 try {
-                    sessionStorage.removeItem("cv_cached_paper_html");
-                    localStorage.removeItem("cv_cached_paper_html");
-                    sessionStorage.removeItem("cv_cached_paper_class");
-                    localStorage.removeItem("cv_cached_paper_class");
+                    ["cv_cached_paper_html", "cv_cached_paper_class", "cv_cached_paper_country", "cv_cached_paper_template"].forEach((k) => {
+                        sessionStorage.removeItem(k);
+                        localStorage.removeItem(k);
+                    });
                     sessionStorage.setItem("cv_active_doc_id", cv.id);
                     localStorage.setItem("cv_active_doc_id", cv.id);
-                    if (rawTemplate) {
-                        sessionStorage.setItem("cv_active_template", rawTemplate);
-                        localStorage.setItem("cv_active_template", rawTemplate);
-                    } else {
-                        sessionStorage.removeItem("cv_active_template");
-                        localStorage.removeItem("cv_active_template");
-                    }
-                    if (rawCountry) {
-                        sessionStorage.setItem("cv_active_country", rawCountry);
-                        localStorage.setItem("cv_active_country", rawCountry);
+                    sessionStorage.setItem("cv_active_template", rawTemplate);
+                    localStorage.setItem("cv_active_template", rawTemplate);
+                    sessionStorage.setItem("cv_active_country", rawCountry);
+                    localStorage.setItem("cv_active_country", rawCountry);
+                    if (appState.selectedRegion) {
+                        sessionStorage.setItem("cv_active_region", appState.selectedRegion);
+                        localStorage.setItem("cv_active_region", appState.selectedRegion);
                     }
                     sessionStorage.setItem("cv_working_customizer_settings", JSON.stringify(appState.customizerSettings));
                     localStorage.setItem("cv_working_customizer_settings", JSON.stringify(appState.customizerSettings));
@@ -28781,6 +28821,8 @@ function initAdminPanel() {
                 if (paperEl) {
                     paperEl.dataset.renderedCountry = "";
                     paperEl.dataset.renderedTemplate = "";
+                    paperEl.dataset.renderedHiddenModules = "";
+                    paperEl.innerHTML = "";
                 }
 
                 switchTab("customize");
