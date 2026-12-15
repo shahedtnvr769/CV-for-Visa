@@ -1506,7 +1506,7 @@ async function saveCvToSupabase(userEmail, doc) {
             id: doc.id,
             user_email: cleanEmail,
             title: doc.title || "Untitled Resume",
-            template: doc.template || doc.settings?.template || "standard",
+            template: doc.template || doc.settings?.templateId || doc.settings?.template || "standard",
             country: doc.country || doc.settings?.country || "standard",
             cv_data: doc.cvData || {},
             customizer_settings: doc.settings || doc.customizerSettings || {},

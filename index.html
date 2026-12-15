@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 
 <head>
@@ -11,7 +11,7 @@
     <link
         href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=Dancing+Script:wght@500;700&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Lora:ital,wght@0,400;0,600;1,400&family=Merriweather:ital,wght@0,300;0,400;0,700;1,300&family=Montserrat:wght@400;500;600;700&family=Oswald:wght@400;500;600;700&family=Outfit:wght@300;400;500;600;700;800&family=PT+Serif:ital,wght@0,400;0,700;1,400&family=Cormorant+Garamond:wght@400;600;700&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Poppins:wght@300;400;500;600;700&family=Roboto:wght@300;400;500;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,200..900;1,8..60,200..900&display=swap"
         rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=73.0">
+    <link rel="stylesheet" href="style.css?v=91.0">
     <!-- CRITICAL zero-flicker reload tab handler:
          Immediately detects if user is reloading a non-dashboard tab (via hash or storage)
          and ensures the correct tab is displayed instantly with 0ms flash of dashboard. -->
@@ -375,8 +375,8 @@
                         <span class="user-trigger-name" id="user-trigger-name">Guest User</span>
                         <span class="user-trigger-email" id="user-trigger-email">guest@example.com</span>
                     </span>
-                    <svg class="user-trigger-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <svg class="user-trigger-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                        stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <polyline points="6 9 12 15 18 9"></polyline>
                     </svg>
                 </button>
@@ -406,7 +406,9 @@
                                 <circle cx="17.5" cy="10.5" r=".5" fill="currentColor"></circle>
                                 <circle cx="8.5" cy="7.5" r=".5" fill="currentColor"></circle>
                                 <circle cx="6.5" cy="12.5" r=".5" fill="currentColor"></circle>
-                                <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"></path>
+                                <path
+                                    d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z">
+                                </path>
                             </svg>
                             <span>Profile Customization</span>
                         </a>
@@ -2907,31 +2909,40 @@
                     </div> <!-- End of preview-header -->
 
 
-                    <!-- Document Render Area (A4 style paper) Wrapper for scaling -->
+                    <!-- Document Render Area (A4 style multi-page paper stack) Wrapper for scaling -->
                     <div class="cv-paper-scaler" id="cv-paper-scaler">
-                        <div class="cv-paper font-serif density-normal" id="cv-paper-render">
-                            <!-- Synchronous zero-latency preview restore from cache on reload -->
-                            <script>
-                                (function () {
-                                    try {
-                                        var cachedHtml = sessionStorage.getItem("cv_cached_paper_html") || localStorage.getItem("cv_cached_paper_html");
-                                        var cachedClass = sessionStorage.getItem("cv_cached_paper_class") || localStorage.getItem("cv_cached_paper_class");
-                                        var cachedFont = sessionStorage.getItem("cv_cached_paper_font");
-                                        var cachedAccent = sessionStorage.getItem("cv_cached_paper_accent");
-                                        var cachedCountry = sessionStorage.getItem("cv_cached_paper_country") || localStorage.getItem("cv_cached_paper_country") || sessionStorage.getItem("cv_active_country") || localStorage.getItem("cv_active_country");
-                                        var cachedTemplate = sessionStorage.getItem("cv_cached_paper_template") || localStorage.getItem("cv_cached_paper_template") || sessionStorage.getItem("cv_active_template") || localStorage.getItem("cv_active_template");
-                                        var paperEl = document.getElementById("cv-paper-render") || document.currentScript.parentElement;
-                                        if (cachedHtml && paperEl) {
-                                            paperEl.innerHTML = cachedHtml;
-                                            if (cachedClass) paperEl.className = cachedClass;
-                                            if (cachedFont) paperEl.style.fontFamily = cachedFont;
-                                            if (cachedAccent) paperEl.style.setProperty("--accent-color", cachedAccent);
-                                            if (cachedCountry) paperEl.dataset.renderedCountry = cachedCountry;
-                                            if (cachedTemplate) paperEl.dataset.renderedTemplate = cachedTemplate;
-                                        }
-                                    } catch (e) { }
-                                })();
-                            </script>
+                        <div class="cv-a4-pages-stack" id="cv-a4-pages-stack">
+                            <div class="cv-a4-page-block" id="cv-a4-page-1">
+                                <div class="cv-a4-page-label">Page 1</div>
+                                <div class="cv-a4-page-sheet" id="cv-a4-sheet-1">
+                                    <div class="cv-paper font-serif density-normal" id="cv-paper-render">
+                                        <!-- Synchronous zero-latency preview restore from cache on reload -->
+                                        <script>
+                                            (function () {
+                                                try {
+                                                    var cachedHtml = sessionStorage.getItem("cv_cached_paper_html") || localStorage.getItem("cv_cached_paper_html");
+                                                    var cachedClass = sessionStorage.getItem("cv_cached_paper_class") || localStorage.getItem("cv_cached_paper_class");
+                                                    var cachedFont = sessionStorage.getItem("cv_cached_paper_font");
+                                                    var cachedAccent = sessionStorage.getItem("cv_cached_paper_accent");
+                                                    var cachedCountry = sessionStorage.getItem("cv_cached_paper_country") || localStorage.getItem("cv_cached_paper_country") || sessionStorage.getItem("cv_active_country") || localStorage.getItem("cv_active_country");
+                                                    var cachedTemplate = sessionStorage.getItem("cv_cached_paper_template") || localStorage.getItem("cv_cached_paper_template") || sessionStorage.getItem("cv_active_template") || localStorage.getItem("cv_active_template");
+                                                    var paperEl = document.getElementById("cv-paper-render") || document.currentScript.parentElement;
+                                                    if (cachedHtml && paperEl) {
+                                                        paperEl.innerHTML = cachedHtml;
+                                                        if (cachedClass) paperEl.className = cachedClass;
+                                                        if (cachedFont) paperEl.style.fontFamily = cachedFont;
+                                                        if (cachedAccent) paperEl.style.setProperty("--accent-color", cachedAccent);
+                                                        if (cachedCountry) paperEl.dataset.renderedCountry = cachedCountry;
+                                                        if (cachedTemplate) paperEl.dataset.renderedTemplate = cachedTemplate;
+                                                    }
+                                                } catch (e) { }
+                                            })();
+                                        </script>
+                                    </div>
+                                    <div class="cv-a4-bottom-mask" id="cv-a4-page1-mask" style="display: none;"></div>
+                                </div>
+                            </div>
+                            <div id="cv-a4-extra-pages"></div>
                         </div>
                     </div>
                 </section>
@@ -3193,12 +3204,14 @@
                 </header>
 
                 <!-- Activity Analytics Section -->
-                <section class="admin-content-section" id="activityAnalyticsSection" data-purpose="activity-analytics-card">
+                <section class="admin-content-section" id="activityAnalyticsSection"
+                    data-purpose="activity-analytics-card">
                     <div class="admin-section-header">
                         <div class="admin-section-title-wrap">
                             <div class="admin-section-icon-box admin-icon-box-slate">
                                 <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path d="M18 20V10M12 20V4M6 20v-6" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
+                                    <path d="M18 20V10M12 20V4M6 20v-6" stroke-linecap="round" stroke-linejoin="round"
+                                        stroke-width="2"></path>
                                 </svg>
                             </div>
                             <div>
@@ -3209,19 +3222,23 @@
                                         <span>Live Telemetry</span>
                                     </span>
                                 </div>
-                                <p class="admin-section-subtitle">Track user sessions, CV exports, and platform engagement across daily, monthly, and yearly intervals</p>
+                                <p class="admin-section-subtitle">Track user sessions, CV exports, and platform
+                                    engagement across daily, monthly, and yearly intervals</p>
                             </div>
                         </div>
                         <div class="admin-range-tabs" id="admin-analytics-tabs">
-                            <button type="button" class="admin-range-tab active" data-analytics-range="weekly">Weekly</button>
-                            <button type="button" class="admin-range-tab" data-analytics-range="monthly">Monthly</button>
+                            <button type="button" class="admin-range-tab active"
+                                data-analytics-range="weekly">Weekly</button>
+                            <button type="button" class="admin-range-tab"
+                                data-analytics-range="monthly">Monthly</button>
                             <button type="button" class="admin-range-tab" data-analytics-range="yearly">Yearly</button>
                         </div>
                     </div>
 
                     <div class="admin-chart-frame">
                         <div class="admin-chart-topbar">
-                            <div class="admin-chart-title" id="admin-analytics-chart-title">Weekly Access Counts: Registered Users vs. Guest Visitors</div>
+                            <div class="admin-chart-title" id="admin-analytics-chart-title">Weekly Access Counts:
+                                Registered Users vs. Guest Visitors</div>
                             <div class="admin-chart-sessions-center">
                                 <div class="admin-chart-sessions-label">ACTIVE SESSIONS</div>
                                 <div class="admin-chart-sessions-val-row">
@@ -3230,8 +3247,10 @@
                                 </div>
                             </div>
                             <div class="admin-chart-legend">
-                                <span class="admin-legend-item"><span class="admin-legend-dot legend-users"></span>Registered Users</span>
-                                <span class="admin-legend-item"><span class="admin-legend-dot legend-guests"></span>Guest Visitors</span>
+                                <span class="admin-legend-item"><span
+                                        class="admin-legend-dot legend-users"></span>Registered Users</span>
+                                <span class="admin-legend-item"><span
+                                        class="admin-legend-dot legend-guests"></span>Guest Visitors</span>
                             </div>
                         </div>
                         <div class="admin-chart-canvas-wrap" id="admin-analytics-chart"></div>
@@ -3327,7 +3346,8 @@
                                     <span class="admin-section-count-badge badge-amber" id="admin-guest-badge">0
                                         Guests</span>
                                 </div>
-                                <p class="admin-section-subtitle">Live Session Monitor — Tracks unauthenticated visitors who granted popup access, including device, IP address, and GPS coordinates</p>
+                                <p class="admin-section-subtitle">Live Session Monitor — Tracks unauthenticated visitors
+                                    who granted popup access, including device, IP address, and GPS coordinates</p>
                             </div>
                         </div>
                         <div class="admin-search-wrap">
@@ -3625,7 +3645,7 @@
     <script type="text/javascript"
         src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
 
-    <script src="supabase.js?v=53.0"></script>
+    <script src="supabase.js?v=54.0"></script>
     <!-- Mobile Template Filter Drawer (mobile only) -->
     <div class="mob-filter-overlay" id="mob-filter-overlay" aria-hidden="true"
         style="display: none; pointer-events: none;"></div>
@@ -3709,7 +3729,7 @@
             <div class="privacy-banner-col-mid">
                 <h5 class="privacy-banner-subheading">We process data to provide:</h5>
                 <p class="privacy-banner-copy">
-                    Use precise geolocation data, camera &amp; voice/microphone access, browser notifications,
+                    Use precise geolocation data, browser notifications,
                     clipboard, and device storage. Personalised CV formatting, live session verification, analytics, and
                     service improvement.
                 </p>
@@ -3792,8 +3812,8 @@
                                     BigDataCloud</span></li>
                             <li><strong>IP Geo-Location Fallback</strong><span>ipwho.is / ipinfo.io / freeipapi (country
                                     &amp; ISP)</span></li>
-                            <li><strong>Camera, Voice &amp; Notifications APIs</strong><span>Profile media capture,
-                                    audio input, alerts &amp; clipboard</span></li>
+                            <li><strong>Notifications &amp; Clipboard APIs</strong><span>CV export alerts &amp;
+                                    one-click copy</span></li>
                             <li><strong>Google Identity Services</strong><span>Optional Google Sign-In &amp;
                                     translation</span></li>
                         </ul>
@@ -3896,46 +3916,7 @@
                             </div>
                         </div>
 
-                        <!-- 8. Camera Access -->
-                        <div class="privacy-acc-item" data-pref-key="cameraAccess">
-                            <div class="privacy-acc-row">
-                                <button type="button" class="privacy-acc-trigger" aria-expanded="false">
-                                    <span class="privacy-acc-plus">+</span>
-                                    <span class="privacy-acc-title">Camera access (Photo &amp; Visual Capture)</span>
-                                    <span class="privacy-acc-sub">Profile &amp; CV photo verification via camera</span>
-                                </button>
-                                <label class="privacy-toggle" aria-label="Toggle Camera Access">
-                                    <input type="checkbox" id="pref-toggle-cameraAccess" checked>
-                                    <span class="privacy-toggle-track"></span>
-                                </label>
-                            </div>
-                            <div class="privacy-acc-panel">
-                                Grants browser camera permission (<code>getUserMedia video</code>) for profile photo
-                                capture and visual verification tools. The camera indicator turns off immediately after
-                                verification.
-                            </div>
-                        </div>
-
-                        <!-- 9. Voice / Microphone Access -->
-                        <div class="privacy-acc-item" data-pref-key="microphoneAccess">
-                            <div class="privacy-acc-row">
-                                <button type="button" class="privacy-acc-trigger" aria-expanded="false">
-                                    <span class="privacy-acc-plus">+</span>
-                                    <span class="privacy-acc-title">Voice &amp; Microphone access (Audio Input)</span>
-                                    <span class="privacy-acc-sub">Voice dictation &amp; audio input features</span>
-                                </button>
-                                <label class="privacy-toggle" aria-label="Toggle Voice and Microphone Access">
-                                    <input type="checkbox" id="pref-toggle-microphoneAccess" checked>
-                                    <span class="privacy-toggle-track"></span>
-                                </label>
-                            </div>
-                            <div class="privacy-acc-panel">
-                                Grants browser microphone permission (<code>getUserMedia audio</code>) for voice input,
-                                dictation, and interactive audio features across the platform.
-                            </div>
-                        </div>
-
-                        <!-- 10. Browser Notifications Access -->
+                        <!-- 8. Browser Notifications Access -->
                         <div class="privacy-acc-item" data-pref-key="notificationsAccess">
                             <div class="privacy-acc-row">
                                 <button type="button" class="privacy-acc-trigger" aria-expanded="false">
@@ -4110,11 +4091,13 @@
                     <div class="admin-inspector-section-title-row">
                         <div class="admin-inspector-freq-head">
                             <div class="admin-inspector-section-title">📈 Activity / Login Frequency</div>
-                            <span id="inspector-login-freq-badge" class="admin-inspector-freq-badge">0 logins (12m)</span>
+                            <span id="inspector-login-freq-badge" class="admin-inspector-freq-badge">0 logins
+                                (12m)</span>
                         </div>
                         <div class="admin-range-tabs admin-range-tabs-sm" id="inspector-freq-tabs">
                             <button type="button" class="admin-range-tab" data-inspector-freq="daily">Daily</button>
-                            <button type="button" class="admin-range-tab active" data-inspector-freq="monthly">Monthly</button>
+                            <button type="button" class="admin-range-tab active"
+                                data-inspector-freq="monthly">Monthly</button>
                             <button type="button" class="admin-range-tab" data-inspector-freq="yearly">Yearly</button>
                         </div>
                     </div>
@@ -4178,7 +4161,8 @@
     </div>
 
     <!-- 1. Account Details Modal -->
-    <div id="modal-account-details" class="upm-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="upm-account-title">
+    <div id="modal-account-details" class="upm-overlay hidden" role="dialog" aria-modal="true"
+        aria-labelledby="upm-account-title">
         <div class="upm-card">
             <div class="upm-header">
                 <div>
@@ -4186,13 +4170,18 @@
                     <p class="upm-subtitle">Manage your personal information and security</p>
                 </div>
                 <button type="button" class="upm-close-btn" data-upm-close="modal-account-details" aria-label="Close">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                        stroke-linejoin="round">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
                 </button>
             </div>
             <form id="form-account-details" class="upm-body">
                 <div class="upm-summary-card">
                     <div class="upm-summary-left">
-                        <img src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=100" alt="User Avatar" class="upm-summary-avatar" id="ad-avatar-preview">
+                        <img src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=100"
+                            alt="User Avatar" class="upm-summary-avatar" id="ad-avatar-preview">
                         <div class="upm-summary-meta">
                             <div class="upm-summary-name" id="ad-summary-name">User</div>
                             <div class="upm-summary-email" id="ad-summary-email">user@example.com</div>
@@ -4223,25 +4212,38 @@
                     <button type="button" class="upm-security-row upm-security-action" id="ad-toggle-password-row">
                         <div class="upm-security-left">
                             <span class="upm-security-icon">
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                                    stroke-linecap="round" stroke-linejoin="round">
+                                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                                    <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                                </svg>
                             </span>
                             <div>
                                 <div class="upm-row-title">Change Password</div>
                                 <div class="upm-row-desc">Update your account password</div>
                             </div>
                         </div>
-                        <svg class="upm-chevron-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                        <svg class="upm-chevron-right" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <polyline points="9 18 15 12 9 6"></polyline>
+                        </svg>
                     </button>
 
                     <div id="ad-password-box" class="upm-password-expand hidden">
-                        <label for="ad-new-password" class="upm-label">New Password (leave blank to keep current)</label>
-                        <input type="password" id="ad-new-password" class="upm-input" placeholder="Minimum 6 characters">
+                        <label for="ad-new-password" class="upm-label">New Password (leave blank to keep
+                            current)</label>
+                        <input type="password" id="ad-new-password" class="upm-input"
+                            placeholder="Minimum 6 characters">
                     </div>
 
                     <div class="upm-security-row">
                         <div class="upm-security-left">
                             <span class="upm-security-icon">
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><path d="M9 12l2 2 4-4"></path></svg>
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                                    stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                                    <path d="M9 12l2 2 4-4"></path>
+                                </svg>
                             </span>
                             <div>
                                 <div class="upm-row-title">Two-Factor Authentication (2FA)</div>
@@ -4256,7 +4258,8 @@
                 </div>
 
                 <div class="upm-footer upm-footer-end">
-                    <button type="button" class="upm-btn-secondary" data-upm-close="modal-account-details">Cancel</button>
+                    <button type="button" class="upm-btn-secondary"
+                        data-upm-close="modal-account-details">Cancel</button>
                     <button type="submit" class="upm-btn-primary" id="btn-save-account-details">Save Changes</button>
                 </div>
             </form>
@@ -4264,22 +4267,29 @@
     </div>
 
     <!-- 2. Profile Customization Modal -->
-    <div id="modal-profile-customization" class="upm-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="upm-custom-title">
+    <div id="modal-profile-customization" class="upm-overlay hidden" role="dialog" aria-modal="true"
+        aria-labelledby="upm-custom-title">
         <div class="upm-card upm-card-wide">
             <div class="upm-header">
                 <div>
                     <h3 class="upm-title" id="upm-custom-title">Profile Customization</h3>
                     <p class="upm-subtitle">Personalize how others see you across the workspace</p>
                 </div>
-                <button type="button" class="upm-close-btn" data-upm-close="modal-profile-customization" aria-label="Close">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                <button type="button" class="upm-close-btn" data-upm-close="modal-profile-customization"
+                    aria-label="Close">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                        stroke-linejoin="round">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
                 </button>
             </div>
             <form id="form-profile-customization" class="upm-body">
                 <div class="upm-avatar-banner-card">
                     <div class="upm-avatar-banner-left">
                         <div class="upm-avatar-wrap-lg">
-                            <img src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=100" alt="Profile Preview" id="pc-avatar-preview">
+                            <img src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=100"
+                                alt="Profile Preview" id="pc-avatar-preview">
                             <span class="upm-online-badge" aria-hidden="true"></span>
                         </div>
                         <div>
@@ -4289,7 +4299,12 @@
                     </div>
                     <div class="upm-avatar-actions">
                         <label for="pc-avatar-input" class="upm-btn-outline-sm">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                                stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                                <polyline points="17 8 12 3 7 8"></polyline>
+                                <line x1="12" y1="3" x2="12" y2="15"></line>
+                            </svg>
                             <span>Upload New Photo</span>
                         </label>
                         <input type="file" id="pc-avatar-input" accept="image/*" style="display: none;">
@@ -4300,11 +4315,13 @@
                 <div class="upm-grid-2">
                     <div class="upm-field">
                         <label for="pc-display-name" class="upm-label">Display Name</label>
-                        <input type="text" id="pc-display-name" class="upm-input" placeholder="Your display name" required>
+                        <input type="text" id="pc-display-name" class="upm-input" placeholder="Your display name"
+                            required>
                     </div>
                     <div class="upm-field">
                         <label for="pc-role-title" class="upm-label">Role / Title</label>
-                        <input type="text" id="pc-role-title" class="upm-input" placeholder="e.g. Visa Applicant / Designer">
+                        <input type="text" id="pc-role-title" class="upm-input"
+                            placeholder="e.g. Visa Applicant / Designer">
                     </div>
                 </div>
 
@@ -4313,7 +4330,8 @@
                         <label for="pc-bio" class="upm-label">Bio</label>
                         <span class="upm-char-hint" id="pc-bio-count">160 characters max</span>
                     </div>
-                    <textarea id="pc-bio" class="upm-textarea" rows="3" maxlength="160" placeholder="Write a short bio about yourself..."></textarea>
+                    <textarea id="pc-bio" class="upm-textarea" rows="3" maxlength="160"
+                        placeholder="Write a short bio about yourself..."></textarea>
                 </div>
 
                 <div class="upm-section-divider"></div>
@@ -4322,23 +4340,29 @@
                     <div class="upm-field">
                         <span class="upm-label">Accent Color</span>
                         <div class="upm-swatch-row" id="pc-accent-swatches">
-                            <button type="button" class="upm-swatch active" data-color="#0f172a" style="background: #0f172a;" aria-label="Midnight Slate"></button>
-                            <button type="button" class="upm-swatch" data-color="#e5d45c" style="background: #e5d45c;" aria-label="Warm Gold"></button>
-                            <button type="button" class="upm-swatch" data-color="#4ade80" style="background: #4ade80;" aria-label="Emerald Mint"></button>
-                            <button type="button" class="upm-swatch" data-color="#475569" style="background: #475569;" aria-label="Cool Slate"></button>
+                            <button type="button" class="upm-swatch active" data-color="#0f172a"
+                                style="background: #0f172a;" aria-label="Midnight Slate"></button>
+                            <button type="button" class="upm-swatch" data-color="#e5d45c" style="background: #e5d45c;"
+                                aria-label="Warm Gold"></button>
+                            <button type="button" class="upm-swatch" data-color="#4ade80" style="background: #4ade80;"
+                                aria-label="Emerald Mint"></button>
+                            <button type="button" class="upm-swatch" data-color="#475569" style="background: #475569;"
+                                aria-label="Cool Slate"></button>
                         </div>
                     </div>
                     <div class="upm-field">
                         <span class="upm-label">Interface Density</span>
                         <div class="upm-density-group" id="pc-density-group">
                             <button type="button" class="upm-density-btn" data-density="compact">Compact</button>
-                            <button type="button" class="upm-density-btn active" data-density="comfortable">Comfortable</button>
+                            <button type="button" class="upm-density-btn active"
+                                data-density="comfortable">Comfortable</button>
                         </div>
                     </div>
                 </div>
 
                 <div class="upm-footer upm-footer-end">
-                    <button type="button" class="upm-btn-secondary" data-upm-close="modal-profile-customization">Cancel</button>
+                    <button type="button" class="upm-btn-secondary"
+                        data-upm-close="modal-profile-customization">Cancel</button>
                     <button type="submit" class="upm-btn-primary" id="btn-save-profile-custom">Save Profile</button>
                 </div>
             </form>
@@ -4346,20 +4370,30 @@
     </div>
 
     <!-- 3. Preference Settings Modal -->
-    <div id="modal-preference-settings" class="upm-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="upm-pref-title">
+    <div id="modal-preference-settings" class="upm-overlay hidden" role="dialog" aria-modal="true"
+        aria-labelledby="upm-pref-title">
         <div class="upm-card upm-card-wide">
             <div class="upm-header">
                 <div>
                     <h3 class="upm-title" id="upm-pref-title">Preference Settings</h3>
                     <p class="upm-subtitle">Configure your workspace, notifications, and privacy</p>
                 </div>
-                <button type="button" class="upm-close-btn" data-upm-close="modal-preference-settings" aria-label="Close">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                <button type="button" class="upm-close-btn" data-upm-close="modal-preference-settings"
+                    aria-label="Close">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                        stroke-linejoin="round">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
                 </button>
             </div>
             <form id="form-preference-settings" class="upm-body">
                 <div class="upm-group-heading">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                        stroke-linejoin="round">
+                        <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                        <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+                    </svg>
                     <span>NOTIFICATIONS</span>
                 </div>
                 <div class="upm-grouped-box">
@@ -4396,7 +4430,14 @@
                 </div>
 
                 <div class="upm-group-heading">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                        stroke-linejoin="round">
+                        <circle cx="12" cy="12" r="10"></circle>
+                        <line x1="2" y1="12" x2="22" y2="12"></line>
+                        <path
+                            d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z">
+                        </path>
+                    </svg>
                     <span>REGIONAL &amp; LANGUAGE</span>
                 </div>
                 <div class="upm-grid-2">
@@ -4420,7 +4461,10 @@
                 </div>
 
                 <div class="upm-group-heading">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                        stroke-linejoin="round">
+                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                    </svg>
                     <span>PRIVACY</span>
                 </div>
                 <div class="upm-grouped-box">
@@ -4449,15 +4493,17 @@
                 <div class="upm-footer upm-footer-between">
                     <button type="button" class="upm-btn-ghost" id="btn-reset-preferences">Reset to Default</button>
                     <div class="upm-footer-actions">
-                        <button type="button" class="upm-btn-secondary" data-upm-close="modal-preference-settings">Cancel</button>
-                        <button type="submit" class="upm-btn-primary" id="btn-save-preferences">Save Preferences</button>
+                        <button type="button" class="upm-btn-secondary"
+                            data-upm-close="modal-preference-settings">Cancel</button>
+                        <button type="submit" class="upm-btn-primary" id="btn-save-preferences">Save
+                            Preferences</button>
                     </div>
                 </div>
             </form>
         </div>
     </div>
 
-    <script src="app.js?v=94.0"></script>
+    <script src="app.js?v=113.0"></script>
 </body>
 
 </html>

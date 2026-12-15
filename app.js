@@ -23748,6 +23748,8 @@ function saveCurrentDocument() {
         // Update existing document
         appState.documents[docIdx].cvData = JSON.parse(JSON.stringify(appState.cvData));
         appState.documents[docIdx].settings = JSON.parse(JSON.stringify(appState.customizerSettings));
+        appState.documents[docIdx].country = curCountry || appState.documents[docIdx].country || "standard";
+        appState.documents[docIdx].template = curTemplate || appState.documents[docIdx].template || "standard";
         appState.documents[docIdx].meta = dateStr;
 
         sessionStorage.setItem("cv_active_doc_id", currentId);
@@ -23777,6 +23779,8 @@ function saveCurrentDocument() {
                     title: title,
                     type: "Resume",
                     meta: dateStr,
+                    country: curCountry || "standard",
+                    template: curTemplate || "standard",
                     settings: JSON.parse(JSON.stringify(appState.customizerSettings)),
                     cvData: JSON.parse(JSON.stringify(appState.cvData))
                 };
@@ -23830,11 +23834,19 @@ function createNewDocumentFromCustomizer() {
             }
             if (!Array.isArray(appState.documents)) appState.documents = [];
 
+            const curCountry = appState.customizerSettings?.country || appState.selectedCountry;
+            const curTemplate = appState.customizerSettings?.templateId || appState.selectedTemplate;
+            if (appState.customizerSettings) {
+                if (curCountry) appState.customizerSettings.country = curCountry;
+                if (curTemplate) appState.customizerSettings.templateId = curTemplate;
+            }
             const newDoc = {
                 id: "doc_" + Date.now(),
                 title: title,
                 type: "Resume",
                 meta: dateStr,
+                country: curCountry || "standard",
+                template: curTemplate || "standard",
                 settings: JSON.parse(JSON.stringify(appState.customizerSettings)),
                 cvData: JSON.parse(JSON.stringify(appState.cvData))
             };
@@ -28712,24 +28724,69 @@ function initAdminPanel() {
             const cv = adminCvsCache.find(c => c.id === cvId) || (await getAdminCvsList()).find(c => c.id === cvId);
             if (cv) {
                 closeAdminUserInspector();
+                let parsedCvData = cv.cv_data || {};
+                if (typeof parsedCvData === "string") {
+                    try { parsedCvData = JSON.parse(parsedCvData); } catch (err) { parsedCvData = {}; }
+                }
+                let parsedSettings = cv.customizer_settings || {};
+                if (typeof parsedSettings === "string") {
+                    try { parsedSettings = JSON.parse(parsedSettings); } catch (err) { parsedSettings = {}; }
+                }
+
+                const rawCountry = (parsedSettings.country && parsedSettings.country !== "standard")
+                    ? parsedSettings.country
+                    : ((cv.country && cv.country !== "standard") ? cv.country : (parsedSettings.country || cv.country || "russia"));
+                const rawTemplate = parsedSettings.templateId
+                    || parsedSettings.template
+                    || ((cv.template && cv.template !== "standard") ? cv.template : null)
+                    || null;
+
                 appState.currentDocId = cv.id;
-                appState.cvData = cv.cv_data || {};
-                appState.customizerSettings = cv.customizer_settings || {};
-                syncCustomizerControlsToState();
-                updateLivePreview();
-                showToast(`Loaded CV "${cv.title}" for admin inspection.`);
+                appState.cvData = JSON.parse(JSON.stringify(parsedCvData));
+                appState.customizerSettings = JSON.parse(JSON.stringify(parsedSettings));
+                appState.selectedCountry = rawCountry;
+                appState.customizerSettings.country = rawCountry;
+                if (rawTemplate) {
+                    appState.selectedTemplate = rawTemplate;
+                    appState.customizerSettings.templateId = rawTemplate;
+                } else {
+                    appState.selectedTemplate = null;
+                }
+
                 try {
-                    const _tId = (typeof cv !== "undefined" && (cv.template || cv.customizer_settings?.templateId)) || appState.selectedTemplate;
-                    const _cId = (typeof cv !== "undefined" && (cv.country || cv.customizer_settings?.country)) || appState.selectedCountry;
-                    if (_tId) { sessionStorage.setItem("cv_active_template", _tId); localStorage.setItem("cv_active_template", _tId); }
-                    if (_cId) { sessionStorage.setItem("cv_active_country", _cId); localStorage.setItem("cv_active_country", _cId); }
+                    sessionStorage.removeItem("cv_cached_paper_html");
+                    localStorage.removeItem("cv_cached_paper_html");
+                    sessionStorage.removeItem("cv_cached_paper_class");
+                    localStorage.removeItem("cv_cached_paper_class");
+                    sessionStorage.setItem("cv_active_doc_id", cv.id);
+                    localStorage.setItem("cv_active_doc_id", cv.id);
+                    if (rawTemplate) {
+                        sessionStorage.setItem("cv_active_template", rawTemplate);
+                        localStorage.setItem("cv_active_template", rawTemplate);
+                    } else {
+                        sessionStorage.removeItem("cv_active_template");
+                        localStorage.removeItem("cv_active_template");
+                    }
+                    if (rawCountry) {
+                        sessionStorage.setItem("cv_active_country", rawCountry);
+                        localStorage.setItem("cv_active_country", rawCountry);
+                    }
                     sessionStorage.setItem("cv_working_customizer_settings", JSON.stringify(appState.customizerSettings));
                     localStorage.setItem("cv_working_customizer_settings", JSON.stringify(appState.customizerSettings));
                     sessionStorage.setItem("cv_working_cv_data", JSON.stringify(appState.cvData));
                     localStorage.setItem("cv_working_cv_data", JSON.stringify(appState.cvData));
                 } catch (err) {}
 
+                const paperEl = document.getElementById("cv-paper-render");
+                if (paperEl) {
+                    paperEl.dataset.renderedCountry = "";
+                    paperEl.dataset.renderedTemplate = "";
+                }
+
                 switchTab("customize");
+                syncCustomizerControlsToState();
+                updateLivePreview(false, true);
+                showToast(`Loaded CV "${cv.title}" for admin inspection.`);
                 if (typeof CVHistory !== "undefined" && typeof CVHistory.reset === "function") {
                     CVHistory.reset(true);
                 }
