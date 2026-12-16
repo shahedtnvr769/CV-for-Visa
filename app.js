@@ -20648,18 +20648,20 @@ function updateLivePreview(immediateHistory = false, forceRegenerate = false) {
 }
 
 // Recalculates live preview scale transform so A4 page fits inside view column
+// Recalculates live preview scale transform so the single CV paper fits cleanly inside view column
 function resizePreview() {
     const paper = document.getElementById("cv-paper-render");
     const scaler = document.getElementById("cv-paper-scaler");
     if (!paper || !scaler) return;
 
     const baseWidth = 800;
+    paper.style.aspectRatio = "auto";
+    paper.style.width = `${baseWidth}px`;
     paper.style.height = "auto";
-    // Use actual scrollHeight so taller/dynamic CV contents never get cut off at the bottom!
+    paper.style.minHeight = "unset";
     const baseHeight = Math.max(paper.scrollHeight || 0, 1130);
     const isMobile = window.innerWidth <= 768;
 
-    // Calculate available container width safely to prevent layout jumping
     let parentWidth = 0;
     const parent = scaler.parentElement;
     if (parent && parent.clientWidth > 50) {
@@ -20681,15 +20683,12 @@ function resizePreview() {
         ? Math.min(availableWidth / baseWidth, 0.95)
         : Math.min(availableWidth / baseWidth, 0.98);
 
-    // If custom zoom is active (user tapped +/-), override the fit scale
     if (appState.customizerZoom && appState.customizerZoom !== 'fit') {
         scale = appState.customizerZoom;
     }
 
-    // Ensure scale stays within sane bounds to prevent extreme shrinks or overflow jumps
     scale = Math.max(scale, 0.3);
 
-    // Set scaler relative dimensions so it encloses the scaled paper perfectly without layout shifts
     scaler.style.position = "relative";
     scaler.style.width = `${Math.round(baseWidth * scale)}px`;
     scaler.style.height = `${Math.round(baseHeight * scale)}px`;
@@ -20698,7 +20697,6 @@ function resizePreview() {
     scaler.style.overflow = "hidden";
     scaler.style.margin = "0 auto";
 
-    // Use absolute positioning with top-left origin inside the scaler box.
     paper.style.position = "absolute";
     paper.style.left = "0";
     paper.style.top = "0";
