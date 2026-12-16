@@ -5184,6 +5184,24 @@ body:has(#view-dashboard.active:not(.hidden)) .app-main-content,
 
     .template-card {
         border-radius: 10px;
+        transition: none;
+        contain: layout style;
+    }
+
+    .doc-card {
+        transition: none;
+        contain: layout style;
+    }
+
+    html,
+    body {
+        -webkit-overflow-scrolling: touch;
+        scroll-behavior: auto !important;
+    }
+
+    .app-header {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
     }
 
     .template-card-header {
@@ -16441,6 +16459,109 @@ section[data-purpose="visa-guidance-tutorials"] .object-top {
     section[data-purpose="visa-guidance-tutorials"] .lg\:mb-4 {
         margin-bottom: 1rem;
     }
+}
+
+/* Fullscreen Video Sizing Fix (Mobile & Desktop) */
+#guidance-video-box:fullscreen,
+#guidance-video-box:-webkit-full-screen,
+#guidance-video-box.is-fullscreen {
+    width: 100vw !important;
+    height: 100vh !important;
+    height: 100dvh !important;
+    max-width: none !important;
+    max-height: none !important;
+    aspect-ratio: auto !important;
+    margin: 0 !important;
+    border-radius: 0 !important;
+    border: none !important;
+    background: #000000 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+}
+
+#guidance-video-box:fullscreen #guidance-video-player,
+#guidance-video-box:-webkit-full-screen #guidance-video-player,
+#guidance-video-box.is-fullscreen #guidance-video-player {
+    position: relative !important;
+    inset: auto !important;
+    width: 100% !important;
+    height: 100% !important;
+    max-width: 100% !important;
+    max-height: 100% !important;
+    object-fit: contain !important;
+}
+
+#guidance-video-box:fullscreen #guidance-video-fullscreen-btn,
+#guidance-video-box:-webkit-full-screen #guidance-video-fullscreen-btn,
+#guidance-video-box.is-fullscreen #guidance-video-fullscreen-btn {
+    color: #ffffff !important;
+    background: rgba(15, 23, 42, 0.65) !important;
+    border-radius: 9999px !important;
+    padding: 8px !important;
+}
+
+#guidance-video-box:fullscreen #guidance-video-fullscreen-btn svg,
+#guidance-video-box:-webkit-full-screen #guidance-video-fullscreen-btn svg,
+#guidance-video-box.is-fullscreen #guidance-video-fullscreen-btn svg {
+    color: #ffffff !important;
+    fill: #ffffff !important;
+    filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.85)) !important;
+}
+
+#guidance-video-box:fullscreen #guidance-video-bottom-controls,
+#guidance-video-box:-webkit-full-screen #guidance-video-bottom-controls,
+#guidance-video-box.is-fullscreen #guidance-video-bottom-controls {
+    bottom: 18px !important;
+    left: 16px !important;
+    right: 16px !important;
+    padding: 10px 14px !important;
+    border-radius: 12px !important;
+    background: rgba(15, 23, 42, 0.72) !important;
+    backdrop-filter: blur(6px) !important;
+    z-index: 30 !important;
+}
+
+#guidance-video-box:fullscreen #guidance-video-volume-btn,
+#guidance-video-box:-webkit-full-screen #guidance-video-volume-btn,
+#guidance-video-box.is-fullscreen #guidance-video-volume-btn,
+#guidance-video-box:fullscreen #guidance-video-volume-btn svg,
+#guidance-video-box:-webkit-full-screen #guidance-video-volume-btn svg,
+#guidance-video-box.is-fullscreen #guidance-video-volume-btn svg,
+#guidance-video-box:fullscreen #guidance-video-volume-text,
+#guidance-video-box:-webkit-full-screen #guidance-video-volume-text,
+#guidance-video-box.is-fullscreen #guidance-video-volume-text,
+#guidance-video-box:fullscreen #guidance-video-time,
+#guidance-video-box:-webkit-full-screen #guidance-video-time,
+#guidance-video-box.is-fullscreen #guidance-video-time {
+    color: #ffffff !important;
+    fill: #ffffff !important;
+    filter: none !important;
+}
+
+#guidance-video-box:fullscreen #guidance-video-progress-container,
+#guidance-video-box:-webkit-full-screen #guidance-video-progress-container,
+#guidance-video-box.is-fullscreen #guidance-video-progress-container {
+    background: rgba(255, 255, 255, 0.3) !important;
+}
+
+#guidance-video-box:fullscreen #guidance-video-progress-bar,
+#guidance-video-box:-webkit-full-screen #guidance-video-progress-bar,
+#guidance-video-box.is-fullscreen #guidance-video-progress-bar {
+    background: #ffffff !important;
+}
+
+#guidance-video-box:fullscreen #guidance-video-progress-bar span,
+#guidance-video-box:-webkit-full-screen #guidance-video-progress-bar span,
+#guidance-video-box.is-fullscreen #guidance-video-progress-bar span {
+    background: #ffffff !important;
+    border-color: #0f172a !important;
+}
+
+#guidance-video-box:fullscreen #guidance-video-volume-slider,
+#guidance-video-box:-webkit-full-screen #guidance-video-volume-slider,
+#guidance-video-box.is-fullscreen #guidance-video-volume-slider {
+    accent-color: #ffffff !important;
 }
 
 /* ==========================================================================

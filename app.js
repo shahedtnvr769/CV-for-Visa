@@ -1839,12 +1839,15 @@ window.addEventListener("beforeunload", () => {
     } catch(e) {}
 });
 
+let _scrollSaveTimer = null;
 window.addEventListener("scroll", () => {
-    try {
-        if (typeof appState !== "undefined" && appState && appState.currentTab) {
+    if (typeof appState === "undefined" || !appState || !appState.currentTab) return;
+    clearTimeout(_scrollSaveTimer);
+    _scrollSaveTimer = setTimeout(() => {
+        try {
             sessionStorage.setItem("cv_scroll_y_" + appState.currentTab, window.scrollY);
-        }
-    } catch(e) {}
+        } catch(e) {}
+    }, 250);
 }, { passive: true });
 
 // Full Translation Dictionary for 12 Target Country Languages
@@ -3184,8 +3187,16 @@ function initCoreApp() {
     try { updateLivePreview(); } catch (e) { console.error("updateLivePreview error:", e); }
     try { renderSavedDocuments(); } catch (e) { console.error("renderSavedDocuments error:", e); }
 
-    // Handle live preview scale adjustments
-    window.addEventListener("resize", resizePreview);
+    // Handle live preview scale adjustments (ignore mobile URL-bar height-only resize during scroll)
+    let _lastResizeW = window.innerWidth;
+    let _resizeDebTimer = null;
+    window.addEventListener("resize", () => {
+        const curW = window.innerWidth;
+        if (curW <= 768 && curW === _lastResizeW) return;
+        _lastResizeW = curW;
+        clearTimeout(_resizeDebTimer);
+        _resizeDebTimer = setTimeout(resizePreview, 100);
+    }, { passive: true });
 }
 
 if (document.readyState === "loading") {
@@ -30006,11 +30017,14 @@ function initComplianceTutorialVideo() {
             }
         });
 
-        document.addEventListener('fullscreenchange', function() {
+        const syncFsState = function() {
             var isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+            box.classList.toggle('is-fullscreen', isFs);
             if (iconFsEnter) iconFsEnter.classList.toggle('hidden', isFs);
             if (iconFsExit) iconFsExit.classList.toggle('hidden', !isFs);
-        });
+        };
+        document.addEventListener('fullscreenchange', syncFsState);
+        document.addEventListener('webkitfullscreenchange', syncFsState);
     }
 
     // Video events
