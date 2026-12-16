@@ -3668,7 +3668,7 @@ function switchTab(tabId, isInitialRestore = false) {
             }
         } else {
             // When opening any non-Japan CV, ensure preview language defaults to "en" (English)
-            if (appState.previewLanguage === "ja" || !appState.previewLanguage) {
+            if (appState.selectedCountry !== "japan" && (appState.previewLanguage === "ja" || !appState.previewLanguage)) {
                 appState.previewLanguage = "en";
             }
         }
@@ -19629,43 +19629,12 @@ function updateLivePreview(immediateHistory = false, forceRegenerate = false) {
     // Pre-apply Profile Photo Shape & Size
     applyPhotoStyles(settings);
 
-    const renderedCountry = paper.dataset.renderedCountry || (typeof sessionStorage !== "undefined" && sessionStorage.getItem("cv_cached_paper_country"));
-    const renderedTemplate = paper.dataset.renderedTemplate || (typeof sessionStorage !== "undefined" && sessionStorage.getItem("cv_cached_paper_template"));
-    const renderedHidden = paper.dataset.renderedHiddenModules;
     const currentHidden = JSON.stringify(settings.hiddenModules || []);
-    const isDifferentCountry = renderedCountry && effectiveCountry && renderedCountry !== effectiveCountry;
-    const isDifferentTemplate = renderedTemplate && effectiveTemplateId && renderedTemplate !== effectiveTemplateId;
-    const isDifferentModules = renderedHidden && renderedHidden !== currentHidden;
-    const hasValidCachedDom = paper.children.length > 0 && !isDifferentCountry && !isDifferentTemplate && !isDifferentModules;
+    paper.dataset.renderedCountry = effectiveCountry;
+    paper.dataset.renderedTemplate = effectiveTemplateId;
+    paper.dataset.renderedHiddenModules = currentHidden;
 
-    if (!forceRegenerate && hasValidCachedDom) {
-        paper.dataset.renderedCountry = effectiveCountry;
-        paper.dataset.renderedTemplate = effectiveTemplateId;
-        paper.dataset.renderedHiddenModules = currentHidden;
-
-        // Rebind photo clicks on cached DOM if needed
-        const photoInput = document.getElementById("photo-upload-input") || document.getElementById("file-photo-upload");
-        if (photoInput) {
-            const photoWraps = paper.querySelectorAll("#cv-at-photo-wrap, #cv-no-photo-wrap, #cv-dk-photo-wrap, #cv-bd3-photo-wrap, #cv-fr-photo-wrap, #cv-de-photo-wrap, #cv-kr-photo-wrap, #cv-jp-photo-wrap, #cv-avatar-container");
-            photoWraps.forEach(wrap => {
-                if (!wrap.dataset.bound) {
-                    wrap.dataset.bound = "true";
-                    wrap.addEventListener("click", () => {
-                        if (typeof _cvPhotoJustDragged !== "undefined" && _cvPhotoJustDragged) return;
-                        photoInput.click();
-                    });
-                }
-            });
-        }
-        if (effectiveCountry === "japan" && typeof initJapanCircleToggles === "function") {
-            initJapanCircleToggles();
-        }
-    } else {
-        paper.dataset.renderedCountry = effectiveCountry;
-        paper.dataset.renderedTemplate = effectiveTemplateId;
-        paper.dataset.renderedHiddenModules = currentHidden;
-
-        if (effectiveCountry === "austria") {
+    if (effectiveCountry === "austria") {
         paper.innerHTML = getAustriaCVHtml(cv, settings);
         const atPhotoWrap = document.getElementById("cv-at-photo-wrap");
         if (atPhotoWrap) {
@@ -20581,7 +20550,6 @@ function updateLivePreview(immediateHistory = false, forceRegenerate = false) {
             }
         });
     }
-    }
 
     // Apply dynamic photo shape and dimensions after DOM is populated
     applyPhotoStyles(settings);
@@ -20644,10 +20612,16 @@ function updateLivePreview(immediateHistory = false, forceRegenerate = false) {
     } catch(e) {}
 
     // Resize preview to fit page width responsively
+    resizePreview();
     setTimeout(resizePreview, 50);
+    if (!paper.dataset.fontsResizeBound && document.fonts && document.fonts.ready) {
+        paper.dataset.fontsResizeBound = "1";
+        document.fonts.ready.then(() => {
+            if (typeof resizePreview === "function") resizePreview();
+        });
+    }
 }
 
-// Recalculates live preview scale transform so A4 page fits inside view column
 // Recalculates live preview scale transform so the single CV paper fits cleanly inside view column
 function resizePreview() {
     const paper = document.getElementById("cv-paper-render");
@@ -20658,7 +20632,7 @@ function resizePreview() {
     paper.style.aspectRatio = "auto";
     paper.style.width = `${baseWidth}px`;
     paper.style.height = "auto";
-    paper.style.minHeight = "unset";
+    paper.style.minHeight = "1130px";
     const baseHeight = Math.max(paper.scrollHeight || 0, 1130);
     const isMobile = window.innerWidth <= 768;
 
