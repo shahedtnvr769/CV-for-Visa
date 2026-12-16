@@ -2993,6 +2993,30 @@
                                     })();
                                 </script>
                             </div>
+                            <div class="cv-paper font-serif density-normal" id="cv-paper-render">
+                                <!-- Synchronous zero-latency preview restore from cache on reload -->
+                                <script>
+                                    (function () {
+                                        try {
+                                            var cachedHtml = sessionStorage.getItem("cv_cached_paper_html") || localStorage.getItem("cv_cached_paper_html");
+                                            var cachedClass = sessionStorage.getItem("cv_cached_paper_class") || localStorage.getItem("cv_cached_paper_class");
+                                            var cachedFont = sessionStorage.getItem("cv_cached_paper_font");
+                                            var cachedAccent = sessionStorage.getItem("cv_cached_paper_accent");
+                                            var cachedCountry = sessionStorage.getItem("cv_cached_paper_country") || localStorage.getItem("cv_cached_paper_country") || sessionStorage.getItem("cv_active_country") || localStorage.getItem("cv_active_country");
+                                            var cachedTemplate = sessionStorage.getItem("cv_cached_paper_template") || localStorage.getItem("cv_cached_paper_template") || sessionStorage.getItem("cv_active_template") || localStorage.getItem("cv_active_template");
+                                            var paperEl = document.getElementById("cv-paper-render") || document.currentScript.parentElement;
+                                            if (cachedHtml && paperEl) {
+                                                paperEl.innerHTML = cachedHtml;
+                                                if (cachedClass) paperEl.className = cachedClass;
+                                                if (cachedFont) paperEl.style.fontFamily = cachedFont;
+                                                if (cachedAccent) paperEl.style.setProperty("--accent-color", cachedAccent);
+                                                if (cachedCountry) paperEl.dataset.renderedCountry = cachedCountry;
+                                                if (cachedTemplate) paperEl.dataset.renderedTemplate = cachedTemplate;
+                                            }
+                                        } catch (e) { }
+                                    })();
+                                </script>
+                            </div>
                         </div>
                 </section>
 
