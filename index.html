@@ -11,7 +11,6 @@
     <link
         href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=Dancing+Script:wght@500;700&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Lora:ital,wght@0,400;0,600;1,400&family=Merriweather:ital,wght@0,300;0,400;0,700;1,300&family=Montserrat:wght@400;500;600;700&family=Oswald:wght@400;500;600;700&family=Outfit:wght@300;400;500;600;700;800&family=PT+Serif:ital,wght@0,400;0,700;1,400&family=Cormorant+Garamond:wght@400;600;700&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Poppins:wght@300;400;500;600;700&family=Roboto:wght@300;400;500;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,200..900;1,8..60,200..900&display=swap"
         rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=96.0">
     <link rel="stylesheet" href="style.css?v=100.0">
     <!-- CRITICAL zero-flicker reload tab handler:
          Immediately detects if user is reloading a non-dashboard tab (via hash or storage)
@@ -2910,114 +2909,33 @@
                     </div> <!-- End of preview-header -->
 
 
-                    <!-- Document Render Area (A4 style multi-page paper stack) Wrapper for scaling -->
                     <!-- Document Render Area (Single continuous A4 paper) Wrapper for scaling -->
                     <div class="cv-paper-scaler" id="cv-paper-scaler">
-                        <div class="cv-a4-pages-stack" id="cv-a4-pages-stack">
-                            <div class="cv-a4-page-block" id="cv-a4-page-1">
-                                <div class="cv-a4-page-label">Page 1</div>
-                                <div class="cv-a4-page-sheet" id="cv-a4-sheet-1">
-                                    <div class="cv-paper font-serif density-normal" id="cv-paper-render">
-                                        <!-- Synchronous zero-latency preview restore from cache on reload -->
-                                        <script>
-                                            (function () {
-                                                try {
-                                                    var cachedHtml = sessionStorage.getItem("cv_cached_paper_html") || localStorage.getItem("cv_cached_paper_html");
-                                                    var cachedClass = sessionStorage.getItem("cv_cached_paper_class") || localStorage.getItem("cv_cached_paper_class");
-                                                    var cachedFont = sessionStorage.getItem("cv_cached_paper_font");
-                                                    var cachedAccent = sessionStorage.getItem("cv_cached_paper_accent");
-                                                    var cachedCountry = sessionStorage.getItem("cv_cached_paper_country") || localStorage.getItem("cv_cached_paper_country") || sessionStorage.getItem("cv_active_country") || localStorage.getItem("cv_active_country");
-                                                    var cachedTemplate = sessionStorage.getItem("cv_cached_paper_template") || localStorage.getItem("cv_cached_paper_template") || sessionStorage.getItem("cv_active_template") || localStorage.getItem("cv_active_template");
-                                                    var paperEl = document.getElementById("cv-paper-render") || document.currentScript.parentElement;
-                                                    if (cachedHtml && paperEl) {
-                                                        paperEl.innerHTML = cachedHtml;
-                                                        if (cachedClass) paperEl.className = cachedClass;
-                                                        if (cachedFont) paperEl.style.fontFamily = cachedFont;
-                                                        if (cachedAccent) paperEl.style.setProperty("--accent-color", cachedAccent);
-                                                        if (cachedCountry) paperEl.dataset.renderedCountry = cachedCountry;
-                                                        if (cachedTemplate) paperEl.dataset.renderedTemplate = cachedTemplate;
-                                                    }
-                                                } catch (e) { }
-                                            })();
-                                        </script>
-                                    </div>
-                                    <div class="cv-a4-bottom-mask" id="cv-a4-page1-mask" style="display: none;"></div>
-                                </div>
-                            </div>
-                            <div id="cv-a4-extra-pages"></div>
-                            <div class="cv-paper font-serif density-normal" id="cv-paper-render">
-                                <!-- Synchronous zero-latency preview restore from cache on reload -->
-                                <script>
-                                    (function () {
-                                        try {
-                                            var cachedHtml = sessionStorage.getItem("cv_cached_paper_html") || localStorage.getItem("cv_cached_paper_html");
-                                            var cachedClass = sessionStorage.getItem("cv_cached_paper_class") || localStorage.getItem("cv_cached_paper_class");
-                                            var cachedFont = sessionStorage.getItem("cv_cached_paper_font");
-                                            var cachedAccent = sessionStorage.getItem("cv_cached_paper_accent");
-                                            var cachedCountry = sessionStorage.getItem("cv_cached_paper_country") || localStorage.getItem("cv_cached_paper_country") || sessionStorage.getItem("cv_active_country") || localStorage.getItem("cv_active_country");
-                                            var cachedTemplate = sessionStorage.getItem("cv_cached_paper_template") || localStorage.getItem("cv_cached_paper_template") || sessionStorage.getItem("cv_active_template") || localStorage.getItem("cv_active_template");
-                                            var paperEl = document.getElementById("cv-paper-render") || document.currentScript.parentElement;
-                                            if (cachedHtml && paperEl) {
-                                                paperEl.innerHTML = cachedHtml;
-                                                if (cachedClass) paperEl.className = cachedClass;
-                                                if (cachedFont) paperEl.style.fontFamily = cachedFont;
-                                                if (cachedAccent) paperEl.style.setProperty("--accent-color", cachedAccent);
-                                                if (cachedCountry) paperEl.dataset.renderedCountry = cachedCountry;
-                                                if (cachedTemplate) paperEl.dataset.renderedTemplate = cachedTemplate;
-                                            }
-                                        } catch (e) { }
-                                    })();
-                                </script>
-                            </div>
-                            <div class="cv-paper font-serif density-normal" id="cv-paper-render">
-                                <!-- Synchronous zero-latency preview restore from cache on reload -->
-                                <script>
-                                    (function () {
-                                        try {
-                                            var cachedHtml = sessionStorage.getItem("cv_cached_paper_html") || localStorage.getItem("cv_cached_paper_html");
-                                            var cachedClass = sessionStorage.getItem("cv_cached_paper_class") || localStorage.getItem("cv_cached_paper_class");
-                                            var cachedFont = sessionStorage.getItem("cv_cached_paper_font");
-                                            var cachedAccent = sessionStorage.getItem("cv_cached_paper_accent");
-                                            var cachedCountry = sessionStorage.getItem("cv_cached_paper_country") || localStorage.getItem("cv_cached_paper_country") || sessionStorage.getItem("cv_active_country") || localStorage.getItem("cv_active_country");
-                                            var cachedTemplate = sessionStorage.getItem("cv_cached_paper_template") || localStorage.getItem("cv_cached_paper_template") || sessionStorage.getItem("cv_active_template") || localStorage.getItem("cv_active_template");
-                                            var paperEl = document.getElementById("cv-paper-render") || document.currentScript.parentElement;
-                                            if (cachedHtml && paperEl) {
-                                                paperEl.innerHTML = cachedHtml;
-                                                if (cachedClass) paperEl.className = cachedClass;
-                                                if (cachedFont) paperEl.style.fontFamily = cachedFont;
-                                                if (cachedAccent) paperEl.style.setProperty("--accent-color", cachedAccent);
-                                                if (cachedCountry) paperEl.dataset.renderedCountry = cachedCountry;
-                                                if (cachedTemplate) paperEl.dataset.renderedTemplate = cachedTemplate;
-                                            }
-                                        } catch (e) { }
-                                    })();
-                                </script>
-                            </div>
-                            <div class="cv-paper font-serif density-normal" id="cv-paper-render">
-                                <!-- Synchronous zero-latency preview restore from cache on reload -->
-                                <script>
-                                    (function () {
-                                        try {
-                                            var cachedHtml = sessionStorage.getItem("cv_cached_paper_html") || localStorage.getItem("cv_cached_paper_html");
-                                            var cachedClass = sessionStorage.getItem("cv_cached_paper_class") || localStorage.getItem("cv_cached_paper_class");
-                                            var cachedFont = sessionStorage.getItem("cv_cached_paper_font");
-                                            var cachedAccent = sessionStorage.getItem("cv_cached_paper_accent");
-                                            var cachedCountry = sessionStorage.getItem("cv_cached_paper_country") || localStorage.getItem("cv_cached_paper_country") || sessionStorage.getItem("cv_active_country") || localStorage.getItem("cv_active_country");
-                                            var cachedTemplate = sessionStorage.getItem("cv_cached_paper_template") || localStorage.getItem("cv_cached_paper_template") || sessionStorage.getItem("cv_active_template") || localStorage.getItem("cv_active_template");
-                                            var paperEl = document.getElementById("cv-paper-render") || document.currentScript.parentElement;
-                                            if (cachedHtml && paperEl) {
-                                                paperEl.innerHTML = cachedHtml;
-                                                if (cachedClass) paperEl.className = cachedClass;
-                                                if (cachedFont) paperEl.style.fontFamily = cachedFont;
-                                                if (cachedAccent) paperEl.style.setProperty("--accent-color", cachedAccent);
-                                                if (cachedCountry) paperEl.dataset.renderedCountry = cachedCountry;
-                                                if (cachedTemplate) paperEl.dataset.renderedTemplate = cachedTemplate;
-                                            }
-                                        } catch (e) { }
-                                    })();
-                                </script>
-                            </div>
+                        <div class="cv-paper font-serif density-normal" id="cv-paper-render">
+                            <!-- Synchronous zero-latency preview restore from cache on reload -->
+                            <script>
+                                (function () {
+                                    try {
+                                        var cachedHtml = sessionStorage.getItem("cv_cached_paper_html") || localStorage.getItem("cv_cached_paper_html");
+                                        var cachedClass = sessionStorage.getItem("cv_cached_paper_class") || localStorage.getItem("cv_cached_paper_class");
+                                        var cachedFont = sessionStorage.getItem("cv_cached_paper_font");
+                                        var cachedAccent = sessionStorage.getItem("cv_cached_paper_accent");
+                                        var cachedCountry = sessionStorage.getItem("cv_cached_paper_country") || localStorage.getItem("cv_cached_paper_country") || sessionStorage.getItem("cv_active_country") || localStorage.getItem("cv_active_country");
+                                        var cachedTemplate = sessionStorage.getItem("cv_cached_paper_template") || localStorage.getItem("cv_cached_paper_template") || sessionStorage.getItem("cv_active_template") || localStorage.getItem("cv_active_template");
+                                        var paperEl = document.getElementById("cv-paper-render") || document.currentScript.parentElement;
+                                        if (cachedHtml && paperEl) {
+                                            paperEl.innerHTML = cachedHtml;
+                                            if (cachedClass) paperEl.className = cachedClass;
+                                            if (cachedFont) paperEl.style.fontFamily = cachedFont;
+                                            if (cachedAccent) paperEl.style.setProperty("--accent-color", cachedAccent);
+                                            if (cachedCountry) paperEl.dataset.renderedCountry = cachedCountry;
+                                            if (cachedTemplate) paperEl.dataset.renderedTemplate = cachedTemplate;
+                                        }
+                                    } catch (e) { }
+                                })();
+                            </script>
                         </div>
+                    </div>
                 </section>
 
             </div>
@@ -4576,7 +4494,6 @@
         </div>
     </div>
 
-    <script src="app.js?v=119.0"></script>
     <script src="app.js?v=122.0"></script>
 </body>
 
