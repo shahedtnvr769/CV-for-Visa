@@ -3345,9 +3345,6 @@ function setupTabRouting() {
                 } catch(e) {}
             }
 
-            if (typeof syncCustomizerControlsToState === "function") syncCustomizerControlsToState();
-            if (typeof updateLivePreview === "function") updateLivePreview();
-
             // Switch to the saved/reloaded tab immediately (never admin on boot)
             if (restorableTabs.includes(targetTab) && targetTab !== "dashboard") {
                 switchTab(targetTab, true);
@@ -3361,6 +3358,9 @@ function setupTabRouting() {
                         });
                     }
                 }
+            } else {
+                if (typeof syncCustomizerControlsToState === "function") syncCustomizerControlsToState();
+                if (typeof updateLivePreview === "function") updateLivePreview();
             }
         } catch(e) {
             console.warn("restoreLastActiveTab notice:", e);
@@ -6965,9 +6965,11 @@ function setupCustomizerControls() {
     const resetBtn = document.getElementById("btn-reset-default");
     if (resetBtn) {
         resetBtn.addEventListener("click", () => {
-            const country = appState.customizerSettings.country;
+            const country = (appState.customizerSettings?.country || appState.selectedCountry || "").toLowerCase().trim();
+            const tplId = appState.customizerSettings?.templateId || appState.selectedTemplate || "modern-prof";
+            const countryConfig = country && typeof COUNTRY_TEMPLATE_CONFIGS !== "undefined" && COUNTRY_TEMPLATE_CONFIGS[country] ? COUNTRY_TEMPLATE_CONFIGS[country] : null;
             if (country === "bangladesh") {
-                if (appState.customizerSettings.templateId === "exec-min" || appState.cvData?.armyInfo) {
+                if (tplId === "exec-min" || appState.cvData?.armyInfo) {
                     appState.cvData = JSON.parse(JSON.stringify(DEFAULT_BD_ARMY_CV_DATA));
                     appState.customizerSettings = {
                         country: "bangladesh",
@@ -6975,10 +6977,28 @@ function setupCustomizerControls() {
                         font: "serif",
                         fontSize: 13,
                         accentColor: "#cbd5e1",
-                        density: 3,
+                        density: 2,
                         showPhoto: true,
                         photoUrl: "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&q=80&w=200",
                         modulesOrder: ["contact", "personal", "army", "permanentAddress", "education", "jobDescription", "computerSkills", "declaration", "signature"],
+                        hiddenModules: [],
+                        hiddenPersonalFields: []
+                    };
+                } else if (tplId === "creative-port" || appState.cvData?.isBd3Cv) {
+                    appState.cvData = JSON.parse(JSON.stringify(DEFAULT_BD3_CV_DATA));
+                    appState.customizerSettings = {
+                        country: "bangladesh",
+                        templateId: "creative-port",
+                        font: "inter",
+                        fontSize: 13,
+                        accentColor: "#1e40af",
+                        density: 2,
+                        showPhoto: true,
+                        photoShape: "circle",
+                        showSignature: false,
+                        showEuropassLogo: false,
+                        photoUrl: "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&q=80&w=200",
+                        modulesOrder: ["profilePhoto", "personal", "summary", "coreSkills", "experience", "industrialVisits", "education", "softSkills", "languages", "personalInfo", "references"],
                         hiddenModules: [],
                         hiddenPersonalFields: []
                     };
@@ -6986,43 +7006,157 @@ function setupCustomizerControls() {
                     appState.cvData = JSON.parse(JSON.stringify(DEFAULT_BD_CV_DATA));
                     appState.customizerSettings = {
                         country: "bangladesh",
+                        templateId: tplId,
                         font: "serif",
                         fontSize: 13,
                         accentColor: "#006a4e",
-                        density: 3,
+                        density: 2,
                         showPhoto: true,
                         photoUrl: "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&q=80&w=200",
                         modulesOrder: ["personal", "experience", "education", "skills"],
                         hiddenModules: []
                     };
                 }
+                appState.previewLanguage = "en";
+            } else if (country === "austria") {
+                appState.cvData = JSON.parse(JSON.stringify(DEFAULT_AUSTRIA_CV_DATA));
+                appState.customizerSettings = {
+                    country: "austria",
+                    templateId: tplId,
+                    font: countryConfig ? countryConfig.fonts[0] : "inter",
+                    fontSize: 13,
+                    accentColor: "#111827",
+                    density: 2,
+                    showPhoto: true,
+                    photoShape: "circle",
+                    showSignature: false,
+                    showEuropassLogo: true,
+                    photoUrl: "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&q=80&w=200",
+                    modulesOrder: ["profilePhoto", "personal", "aboutMe", "experience", "education", "skills", "projects", "certifications", "awards"],
+                    hiddenModules: ["signature"],
+                    hiddenPersonalFields: []
+                };
+                appState.previewLanguage = "en";
+            } else if (country === "norway") {
+                appState.cvData = JSON.parse(JSON.stringify(DEFAULT_NORWAY_CV_DATA));
+                appState.customizerSettings = {
+                    country: "norway",
+                    templateId: tplId,
+                    font: countryConfig ? countryConfig.fonts[0] : "inter",
+                    fontSize: 13,
+                    accentColor: "#0f2942",
+                    density: 2,
+                    showPhoto: true,
+                    showSignature: false,
+                    showEuropassLogo: true,
+                    photoUrl: "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&q=80&w=200",
+                    modulesOrder: ["personal", "aboutMe", "skills", "experience", "education", "languages", "digitalSkills", "additionalInfo", "references"],
+                    hiddenModules: [],
+                    hiddenPersonalFields: []
+                };
+                appState.previewLanguage = "en";
+            } else if (country === "denmark") {
+                appState.cvData = JSON.parse(JSON.stringify(DEFAULT_DENMARK_CV_DATA));
+                appState.customizerSettings = {
+                    country: "denmark",
+                    templateId: tplId,
+                    font: countryConfig ? countryConfig.fonts[0] : "inter",
+                    fontSize: 13,
+                    accentColor: "#0e417a",
+                    density: 2,
+                    showPhoto: true,
+                    showSignature: false,
+                    showEuropassLogo: true,
+                    photoUrl: "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&q=80&w=200",
+                    modulesOrder: ["personal", "contact", "aboutMe", "education", "skills", "experience", "languages"],
+                    hiddenModules: [],
+                    hiddenPersonalFields: []
+                };
+                appState.previewLanguage = "en";
+            } else if (country === "france") {
+                appState.cvData = JSON.parse(JSON.stringify(DEFAULT_FRANCE_CV_DATA));
+                appState.customizerSettings = {
+                    country: "france",
+                    templateId: tplId,
+                    font: countryConfig ? countryConfig.fonts[0] : "inter",
+                    fontSize: 13,
+                    accentColor: countryConfig ? countryConfig.accentColors[0] : "#0050a1",
+                    density: 2,
+                    showPhoto: true,
+                    showSignature: false,
+                    showEuropassLogo: true,
+                    photoUrl: "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&q=80&w=200",
+                    modulesOrder: ["personal", "contact", "aboutMe", "education", "skills", "experience", "languages"],
+                    hiddenModules: [],
+                    hiddenPersonalFields: []
+                };
+                appState.previewLanguage = "en";
+            } else if (country === "germany") {
+                appState.cvData = JSON.parse(JSON.stringify(DEFAULT_GERMANY_CV_DATA));
+                appState.customizerSettings = {
+                    country: "germany",
+                    templateId: tplId,
+                    font: countryConfig ? countryConfig.fonts[0] : "inter",
+                    fontSize: 13,
+                    accentColor: "#0e417a",
+                    density: 2,
+                    showPhoto: true,
+                    showSignature: false,
+                    showEuropassLogo: true,
+                    photoUrl: "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&q=80&w=200",
+                    modulesOrder: ["personal", "contact", "aboutMe", "education", "skills", "experience", "languages"],
+                    hiddenModules: [],
+                    hiddenPersonalFields: []
+                };
+                appState.previewLanguage = "en";
+            } else if (country === "southkorea") {
+                appState.cvData = JSON.parse(JSON.stringify(DEFAULT_SOUTH_KOREA_CV_DATA));
+                appState.customizerSettings = {
+                    country: "southkorea",
+                    templateId: tplId,
+                    font: countryConfig ? countryConfig.fonts[0] : "inter",
+                    fontSize: 13,
+                    accentColor: "#102a45",
+                    density: 2,
+                    showPhoto: true,
+                    photoShape: "square",
+                    showSignature: true,
+                    showEuropassLogo: false,
+                    photoUrl: "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&q=80&w=200",
+                    modulesOrder: ["personal", "personalStatement", "education", "experience", "certifications", "skills", "declaration"],
+                    hiddenModules: [],
+                    hiddenPersonalFields: []
+                };
+                appState.previewLanguage = "ko";
             } else if (country === "japan") {
-                const isTpl2 = appState.customizerSettings.templateId === "exec-min";
+                const isTpl2 = tplId === "exec-min";
                 appState.cvData = JSON.parse(JSON.stringify(isTpl2 ? DEFAULT_JAPAN_2_CV_DATA : DEFAULT_JAPAN_CV_DATA));
                 appState.customizerSettings = {
                     country: "japan",
                     templateId: isTpl2 ? "exec-min" : "modern-prof",
-                    font: "inter",
+                    font: countryConfig ? countryConfig.fonts[0] : "inter",
                     fontSize: 13,
                     accentColor: isTpl2 ? "#2b5773" : "#1a1a1a",
-                    density: 3,
+                    density: 2,
                     showPhoto: true,
                     photoShape: "square",
                     showSignature: false,
                     showEuropassLogo: false,
-                    photoUrl: (appState.customizerSettings && appState.customizerSettings.photoUrl) ? appState.customizerSettings.photoUrl : "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&q=80&w=200",
+                    photoUrl: "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&q=80&w=200",
                     modulesOrder: ["profilePhoto", "personal", "education", "experience", "certifications", "selfPR", "commuteDependents", "requests"],
                     hiddenModules: [],
                     hiddenPersonalFields: []
                 };
+                appState.previewLanguage = "ja";
             } else if (country === "portugal") {
                 appState.cvData = JSON.parse(JSON.stringify(DEFAULT_PORTUGAL_CV_DATA));
                 appState.customizerSettings = {
                     country: "portugal",
-                    font: "inter",
+                    templateId: tplId,
+                    font: countryConfig ? countryConfig.fonts[0] : "inter",
                     fontSize: 13,
-                    accentColor: "#006600",
-                    density: 3,
+                    accentColor: countryConfig ? countryConfig.accentColors[0] : "#006600",
+                    density: 2,
                     showPhoto: true,
                     showSignature: true,
                     photoShape: "circle",
@@ -7032,25 +7166,51 @@ function setupCustomizerControls() {
                     hiddenModules: [],
                     hiddenPersonalFields: []
                 };
+                appState.previewLanguage = "en";
             } else {
                 appState.cvData = JSON.parse(JSON.stringify(DEFAULT_CV_DATA));
+                const isEuro = typeof isEuropeanCountry === "function" ? isEuropeanCountry(country) : false;
                 appState.customizerSettings = {
                     country: country || null,
-                    font: "serif",
+                    templateId: tplId,
+                    font: countryConfig ? countryConfig.fonts[0] : "serif",
                     fontSize: 13,
-                    accentColor: "#111827",
-                    density: 3,
+                    accentColor: countryConfig ? countryConfig.accentColors[0] : "#111827",
+                    density: 2,
                     showPhoto: true,
+                    showSignature: true,
+                    showEuropassLogo: isEuro,
                     photoUrl: "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&q=80&w=200",
-                    modulesOrder: ["aboutMe", "education", "skills", "experience", "languages"],
-                    hiddenModules: []
+                    modulesOrder: isEuro
+                        ? ["personal", "europassLogo", "aboutMe", "education", "skills", "experience", "languages", "signature"]
+                        : ["personal", "aboutMe", "education", "skills", "experience", "languages", "signature"],
+                    hiddenModules: [],
+                    hiddenPersonalFields: []
                 };
+                appState.previewLanguage = "en";
             }
+
+            appState.customizerZoom = "fit";
+            try {
+                localStorage.setItem("global_resume_preview_lang", appState.previewLanguage || "en");
+                sessionStorage.setItem("cv_customizer_zoom", "fit");
+                localStorage.setItem("cv_customizer_zoom", "fit");
+                sessionStorage.setItem("cv_working_cv_data", JSON.stringify(appState.cvData));
+                localStorage.setItem("cv_working_cv_data", JSON.stringify(appState.cvData));
+                sessionStorage.setItem("cv_working_customizer_settings", JSON.stringify(appState.customizerSettings));
+                localStorage.setItem("cv_working_customizer_settings", JSON.stringify(appState.customizerSettings));
+            } catch (err) {}
+
+            const zoomText = document.getElementById("zoom-level-text");
+            if (zoomText) zoomText.textContent = "Fit";
 
             syncCustomizerControlsToState();
             populateExpertModeInputs();
-            updateLivePreview();
+            updateLivePreview(true, true);
             renderSidebarModulesList();
+            if (typeof CVHistory !== "undefined" && typeof CVHistory.reset === "function") {
+                CVHistory.reset(true);
+            }
             showToast("Settings reset to defaults.");
         });
     }
@@ -20636,6 +20796,10 @@ function resizePreview() {
     const baseHeight = Math.max(paper.scrollHeight || 0, 1130);
     const isMobile = window.innerWidth <= 768;
 
+    // Reset scaler width briefly so CSS grid 1fr column measures its true track width identically on reload & navigation
+    const prevScalerWidth = scaler.style.width;
+    scaler.style.width = "0px";
+
     let parentWidth = 0;
     const parent = scaler.parentElement;
     if (parent && parent.clientWidth > 50) {
@@ -20645,6 +20809,7 @@ function resizePreview() {
         if (previewPane && previewPane.clientWidth > 50) {
             parentWidth = previewPane.clientWidth;
         } else {
+            scaler.style.width = prevScalerWidth;
             parentWidth = isMobile ? window.innerWidth : Math.max(window.innerWidth - 720, 380);
         }
     }
