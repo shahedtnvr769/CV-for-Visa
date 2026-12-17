@@ -1839,15 +1839,12 @@ window.addEventListener("beforeunload", () => {
     } catch(e) {}
 });
 
-let _scrollSaveTimer = null;
 window.addEventListener("scroll", () => {
-    if (typeof appState === "undefined" || !appState || !appState.currentTab) return;
-    clearTimeout(_scrollSaveTimer);
-    _scrollSaveTimer = setTimeout(() => {
-        try {
+    try {
+        if (typeof appState !== "undefined" && appState && appState.currentTab) {
             sessionStorage.setItem("cv_scroll_y_" + appState.currentTab, window.scrollY);
-        } catch(e) {}
-    }, 250);
+        }
+    } catch(e) {}
 }, { passive: true });
 
 // Full Translation Dictionary for 12 Target Country Languages
@@ -3187,16 +3184,8 @@ function initCoreApp() {
     try { updateLivePreview(); } catch (e) { console.error("updateLivePreview error:", e); }
     try { renderSavedDocuments(); } catch (e) { console.error("renderSavedDocuments error:", e); }
 
-    // Handle live preview scale adjustments (ignore mobile URL-bar height-only resize during scroll)
-    let _lastResizeW = window.innerWidth;
-    let _resizeDebTimer = null;
-    window.addEventListener("resize", () => {
-        const curW = window.innerWidth;
-        if (curW <= 768 && curW === _lastResizeW) return;
-        _lastResizeW = curW;
-        clearTimeout(_resizeDebTimer);
-        _resizeDebTimer = setTimeout(resizePreview, 100);
-    }, { passive: true });
+    // Handle live preview scale adjustments
+    window.addEventListener("resize", resizePreview);
 }
 
 if (document.readyState === "loading") {
@@ -3345,6 +3334,9 @@ function setupTabRouting() {
                 } catch(e) {}
             }
 
+            if (typeof syncCustomizerControlsToState === "function") syncCustomizerControlsToState();
+            if (typeof updateLivePreview === "function") updateLivePreview();
+
             // Switch to the saved/reloaded tab immediately (never admin on boot)
             if (restorableTabs.includes(targetTab) && targetTab !== "dashboard") {
                 switchTab(targetTab, true);
@@ -3358,9 +3350,6 @@ function setupTabRouting() {
                         });
                     }
                 }
-            } else {
-                if (typeof syncCustomizerControlsToState === "function") syncCustomizerControlsToState();
-                if (typeof updateLivePreview === "function") updateLivePreview();
             }
         } catch(e) {
             console.warn("restoreLastActiveTab notice:", e);
@@ -3668,7 +3657,7 @@ function switchTab(tabId, isInitialRestore = false) {
             }
         } else {
             // When opening any non-Japan CV, ensure preview language defaults to "en" (English)
-            if (appState.selectedCountry !== "japan" && (appState.previewLanguage === "ja" || !appState.previewLanguage)) {
+            if (appState.previewLanguage === "ja" || !appState.previewLanguage) {
                 appState.previewLanguage = "en";
             }
         }
@@ -3780,45 +3769,32 @@ function setupDropdownListeners() {
     }
 
     if (dropdownContainer) {
-        // When mouse leaves the dropdown container on desktop, reset so it can reopen on next hover
+        // When mouse leaves the dropdown container, reset so it can reopen on next hover
         dropdownContainer.addEventListener("mouseleave", () => {
-            if (window.innerWidth > 768) {
-                resetTemplatesDropdown();
-            }
+            resetTemplatesDropdown();
         });
         dropdownContainer.addEventListener("mouseenter", () => {
-            if (window.innerWidth > 768) {
-                resetTemplatesDropdown();
-            }
+            resetTemplatesDropdown();
         });
     }
 
     if (templatesTabBtn) {
-        templatesTabBtn.addEventListener("click", (e) => {
-            const isOpen = dropdownContainer && dropdownContainer.classList.contains("open");
-            if (isOpen && window.innerWidth <= 768) {
-                e.stopPropagation();
-                closeTemplatesDropdown();
-                return;
-            }
+        templatesTabBtn.addEventListener("click", () => {
             resetTemplatesDropdown();
             if (dropdownContainer) {
-                dropdownContainer.classList.add("open");
+                dropdownContainer.classList.toggle("open");
             }
         });
     }
 
-    // Dismiss when clicking or tapping anywhere outside the dropdown
-    const handleOutsideDropdownDismiss = (e) => {
-        if (!dropdownContainer || !dropdownMenu) return;
-        const isCurrentlyOpen = dropdownContainer.classList.contains("open") ||
-            (!dropdownContainer.classList.contains("force-closed") && window.getComputedStyle(dropdownMenu).visibility === "visible" && window.getComputedStyle(dropdownMenu).display !== "none");
-        if (isCurrentlyOpen && !dropdownContainer.contains(e.target)) {
+    // Dismiss when clicking outside (only if dropdown is currently open)
+    document.addEventListener("click", (e) => {
+        if (dropdownContainer && dropdownContainer.classList.contains("open") && !dropdownContainer.contains(e.target)) {
+            dropdownContainer.classList.remove("open");
             closeTemplatesDropdown();
+            setTimeout(resetTemplatesDropdown, 100);
         }
-    };
-    document.addEventListener("click", handleOutsideDropdownDismiss);
-    document.addEventListener("touchstart", handleOutsideDropdownDismiss, { passive: true });
+    });
 
     const dropdownItems = document.querySelectorAll(".dropdown-item");
     dropdownItems.forEach(item => {
@@ -5292,6 +5268,17 @@ function setupTemplateListeners() {
             sessionStorage.setItem("cv_working_cv_data", JSON.stringify(appState.cvData));
             localStorage.setItem("cv_working_cv_data", JSON.stringify(appState.cvData));
         } catch (e) {}
+
+        // English CV formats start with Poppins selected; the user can pick any other font afterwards.
+        window.__sampleActive = true;
+        window.__sampleVals = null;
+        if (country !== "japan" && appState.customizerSettings) {
+            appState.customizerSettings.font = "poppins";
+            try {
+                sessionStorage.setItem("cv_working_customizer_settings", JSON.stringify(appState.customizerSettings));
+                localStorage.setItem("cv_working_customizer_settings", JSON.stringify(appState.customizerSettings));
+            } catch (e) {}
+        }
 
         switchTab("customize");
         if (typeof CVHistory !== "undefined" && typeof CVHistory.reset === "function") {
@@ -6965,11 +6952,9 @@ function setupCustomizerControls() {
     const resetBtn = document.getElementById("btn-reset-default");
     if (resetBtn) {
         resetBtn.addEventListener("click", () => {
-            const country = (appState.customizerSettings?.country || appState.selectedCountry || "").toLowerCase().trim();
-            const tplId = appState.customizerSettings?.templateId || appState.selectedTemplate || "modern-prof";
-            const countryConfig = country && typeof COUNTRY_TEMPLATE_CONFIGS !== "undefined" && COUNTRY_TEMPLATE_CONFIGS[country] ? COUNTRY_TEMPLATE_CONFIGS[country] : null;
+            const country = appState.customizerSettings.country;
             if (country === "bangladesh") {
-                if (tplId === "exec-min" || appState.cvData?.armyInfo) {
+                if (appState.customizerSettings.templateId === "exec-min" || appState.cvData?.armyInfo) {
                     appState.cvData = JSON.parse(JSON.stringify(DEFAULT_BD_ARMY_CV_DATA));
                     appState.customizerSettings = {
                         country: "bangladesh",
@@ -6977,28 +6962,10 @@ function setupCustomizerControls() {
                         font: "serif",
                         fontSize: 13,
                         accentColor: "#cbd5e1",
-                        density: 2,
+                        density: 3,
                         showPhoto: true,
                         photoUrl: "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&q=80&w=200",
                         modulesOrder: ["contact", "personal", "army", "permanentAddress", "education", "jobDescription", "computerSkills", "declaration", "signature"],
-                        hiddenModules: [],
-                        hiddenPersonalFields: []
-                    };
-                } else if (tplId === "creative-port" || appState.cvData?.isBd3Cv) {
-                    appState.cvData = JSON.parse(JSON.stringify(DEFAULT_BD3_CV_DATA));
-                    appState.customizerSettings = {
-                        country: "bangladesh",
-                        templateId: "creative-port",
-                        font: "inter",
-                        fontSize: 13,
-                        accentColor: "#1e40af",
-                        density: 2,
-                        showPhoto: true,
-                        photoShape: "circle",
-                        showSignature: false,
-                        showEuropassLogo: false,
-                        photoUrl: "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&q=80&w=200",
-                        modulesOrder: ["profilePhoto", "personal", "summary", "coreSkills", "experience", "industrialVisits", "education", "softSkills", "languages", "personalInfo", "references"],
                         hiddenModules: [],
                         hiddenPersonalFields: []
                     };
@@ -7006,157 +6973,43 @@ function setupCustomizerControls() {
                     appState.cvData = JSON.parse(JSON.stringify(DEFAULT_BD_CV_DATA));
                     appState.customizerSettings = {
                         country: "bangladesh",
-                        templateId: tplId,
                         font: "serif",
                         fontSize: 13,
                         accentColor: "#006a4e",
-                        density: 2,
+                        density: 3,
                         showPhoto: true,
                         photoUrl: "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&q=80&w=200",
                         modulesOrder: ["personal", "experience", "education", "skills"],
                         hiddenModules: []
                     };
                 }
-                appState.previewLanguage = "en";
-            } else if (country === "austria") {
-                appState.cvData = JSON.parse(JSON.stringify(DEFAULT_AUSTRIA_CV_DATA));
-                appState.customizerSettings = {
-                    country: "austria",
-                    templateId: tplId,
-                    font: countryConfig ? countryConfig.fonts[0] : "inter",
-                    fontSize: 13,
-                    accentColor: "#111827",
-                    density: 2,
-                    showPhoto: true,
-                    photoShape: "circle",
-                    showSignature: false,
-                    showEuropassLogo: true,
-                    photoUrl: "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&q=80&w=200",
-                    modulesOrder: ["profilePhoto", "personal", "aboutMe", "experience", "education", "skills", "projects", "certifications", "awards"],
-                    hiddenModules: ["signature"],
-                    hiddenPersonalFields: []
-                };
-                appState.previewLanguage = "en";
-            } else if (country === "norway") {
-                appState.cvData = JSON.parse(JSON.stringify(DEFAULT_NORWAY_CV_DATA));
-                appState.customizerSettings = {
-                    country: "norway",
-                    templateId: tplId,
-                    font: countryConfig ? countryConfig.fonts[0] : "inter",
-                    fontSize: 13,
-                    accentColor: "#0f2942",
-                    density: 2,
-                    showPhoto: true,
-                    showSignature: false,
-                    showEuropassLogo: true,
-                    photoUrl: "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&q=80&w=200",
-                    modulesOrder: ["personal", "aboutMe", "skills", "experience", "education", "languages", "digitalSkills", "additionalInfo", "references"],
-                    hiddenModules: [],
-                    hiddenPersonalFields: []
-                };
-                appState.previewLanguage = "en";
-            } else if (country === "denmark") {
-                appState.cvData = JSON.parse(JSON.stringify(DEFAULT_DENMARK_CV_DATA));
-                appState.customizerSettings = {
-                    country: "denmark",
-                    templateId: tplId,
-                    font: countryConfig ? countryConfig.fonts[0] : "inter",
-                    fontSize: 13,
-                    accentColor: "#0e417a",
-                    density: 2,
-                    showPhoto: true,
-                    showSignature: false,
-                    showEuropassLogo: true,
-                    photoUrl: "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&q=80&w=200",
-                    modulesOrder: ["personal", "contact", "aboutMe", "education", "skills", "experience", "languages"],
-                    hiddenModules: [],
-                    hiddenPersonalFields: []
-                };
-                appState.previewLanguage = "en";
-            } else if (country === "france") {
-                appState.cvData = JSON.parse(JSON.stringify(DEFAULT_FRANCE_CV_DATA));
-                appState.customizerSettings = {
-                    country: "france",
-                    templateId: tplId,
-                    font: countryConfig ? countryConfig.fonts[0] : "inter",
-                    fontSize: 13,
-                    accentColor: countryConfig ? countryConfig.accentColors[0] : "#0050a1",
-                    density: 2,
-                    showPhoto: true,
-                    showSignature: false,
-                    showEuropassLogo: true,
-                    photoUrl: "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&q=80&w=200",
-                    modulesOrder: ["personal", "contact", "aboutMe", "education", "skills", "experience", "languages"],
-                    hiddenModules: [],
-                    hiddenPersonalFields: []
-                };
-                appState.previewLanguage = "en";
-            } else if (country === "germany") {
-                appState.cvData = JSON.parse(JSON.stringify(DEFAULT_GERMANY_CV_DATA));
-                appState.customizerSettings = {
-                    country: "germany",
-                    templateId: tplId,
-                    font: countryConfig ? countryConfig.fonts[0] : "inter",
-                    fontSize: 13,
-                    accentColor: "#0e417a",
-                    density: 2,
-                    showPhoto: true,
-                    showSignature: false,
-                    showEuropassLogo: true,
-                    photoUrl: "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&q=80&w=200",
-                    modulesOrder: ["personal", "contact", "aboutMe", "education", "skills", "experience", "languages"],
-                    hiddenModules: [],
-                    hiddenPersonalFields: []
-                };
-                appState.previewLanguage = "en";
-            } else if (country === "southkorea") {
-                appState.cvData = JSON.parse(JSON.stringify(DEFAULT_SOUTH_KOREA_CV_DATA));
-                appState.customizerSettings = {
-                    country: "southkorea",
-                    templateId: tplId,
-                    font: countryConfig ? countryConfig.fonts[0] : "inter",
-                    fontSize: 13,
-                    accentColor: "#102a45",
-                    density: 2,
-                    showPhoto: true,
-                    photoShape: "square",
-                    showSignature: true,
-                    showEuropassLogo: false,
-                    photoUrl: "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&q=80&w=200",
-                    modulesOrder: ["personal", "personalStatement", "education", "experience", "certifications", "skills", "declaration"],
-                    hiddenModules: [],
-                    hiddenPersonalFields: []
-                };
-                appState.previewLanguage = "ko";
             } else if (country === "japan") {
-                const isTpl2 = tplId === "exec-min";
+                const isTpl2 = appState.customizerSettings.templateId === "exec-min";
                 appState.cvData = JSON.parse(JSON.stringify(isTpl2 ? DEFAULT_JAPAN_2_CV_DATA : DEFAULT_JAPAN_CV_DATA));
                 appState.customizerSettings = {
                     country: "japan",
                     templateId: isTpl2 ? "exec-min" : "modern-prof",
-                    font: countryConfig ? countryConfig.fonts[0] : "inter",
+                    font: "inter",
                     fontSize: 13,
                     accentColor: isTpl2 ? "#2b5773" : "#1a1a1a",
-                    density: 2,
+                    density: 3,
                     showPhoto: true,
                     photoShape: "square",
                     showSignature: false,
                     showEuropassLogo: false,
-                    photoUrl: "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&q=80&w=200",
+                    photoUrl: (appState.customizerSettings && appState.customizerSettings.photoUrl) ? appState.customizerSettings.photoUrl : "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&q=80&w=200",
                     modulesOrder: ["profilePhoto", "personal", "education", "experience", "certifications", "selfPR", "commuteDependents", "requests"],
                     hiddenModules: [],
                     hiddenPersonalFields: []
                 };
-                appState.previewLanguage = "ja";
             } else if (country === "portugal") {
                 appState.cvData = JSON.parse(JSON.stringify(DEFAULT_PORTUGAL_CV_DATA));
                 appState.customizerSettings = {
                     country: "portugal",
-                    templateId: tplId,
-                    font: countryConfig ? countryConfig.fonts[0] : "inter",
+                    font: "inter",
                     fontSize: 13,
-                    accentColor: countryConfig ? countryConfig.accentColors[0] : "#006600",
-                    density: 2,
+                    accentColor: "#006600",
+                    density: 3,
                     showPhoto: true,
                     showSignature: true,
                     photoShape: "circle",
@@ -7166,51 +7019,25 @@ function setupCustomizerControls() {
                     hiddenModules: [],
                     hiddenPersonalFields: []
                 };
-                appState.previewLanguage = "en";
             } else {
                 appState.cvData = JSON.parse(JSON.stringify(DEFAULT_CV_DATA));
-                const isEuro = typeof isEuropeanCountry === "function" ? isEuropeanCountry(country) : false;
                 appState.customizerSettings = {
                     country: country || null,
-                    templateId: tplId,
-                    font: countryConfig ? countryConfig.fonts[0] : "serif",
+                    font: "serif",
                     fontSize: 13,
-                    accentColor: countryConfig ? countryConfig.accentColors[0] : "#111827",
-                    density: 2,
+                    accentColor: "#111827",
+                    density: 3,
                     showPhoto: true,
-                    showSignature: true,
-                    showEuropassLogo: isEuro,
                     photoUrl: "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&q=80&w=200",
-                    modulesOrder: isEuro
-                        ? ["personal", "europassLogo", "aboutMe", "education", "skills", "experience", "languages", "signature"]
-                        : ["personal", "aboutMe", "education", "skills", "experience", "languages", "signature"],
-                    hiddenModules: [],
-                    hiddenPersonalFields: []
+                    modulesOrder: ["aboutMe", "education", "skills", "experience", "languages"],
+                    hiddenModules: []
                 };
-                appState.previewLanguage = "en";
             }
-
-            appState.customizerZoom = "fit";
-            try {
-                localStorage.setItem("global_resume_preview_lang", appState.previewLanguage || "en");
-                sessionStorage.setItem("cv_customizer_zoom", "fit");
-                localStorage.setItem("cv_customizer_zoom", "fit");
-                sessionStorage.setItem("cv_working_cv_data", JSON.stringify(appState.cvData));
-                localStorage.setItem("cv_working_cv_data", JSON.stringify(appState.cvData));
-                sessionStorage.setItem("cv_working_customizer_settings", JSON.stringify(appState.customizerSettings));
-                localStorage.setItem("cv_working_customizer_settings", JSON.stringify(appState.customizerSettings));
-            } catch (err) {}
-
-            const zoomText = document.getElementById("zoom-level-text");
-            if (zoomText) zoomText.textContent = "Fit";
 
             syncCustomizerControlsToState();
             populateExpertModeInputs();
-            updateLivePreview(true, true);
+            updateLivePreview();
             renderSidebarModulesList();
-            if (typeof CVHistory !== "undefined" && typeof CVHistory.reset === "function") {
-                CVHistory.reset(true);
-            }
             showToast("Settings reset to defaults.");
         });
     }
@@ -7330,15 +7157,11 @@ function setupCustomizerControls() {
 
         paper.addEventListener("blur", persistActiveLivePaperState, true);
 
-        // Real-time observer on paper to persist structural mutations (debounced to keep typing/clicks fast)
+        // Real-time observer on paper to persist structural mutations (add/delete items, etc.)
         let _mutTimer = null;
         const _paperObserver = new MutationObserver(() => {
-            if (paper.dataset.a4Syncing === "1") return;
             clearTimeout(_mutTimer);
-            _mutTimer = setTimeout(() => {
-                if (paper.dataset.a4Syncing === "1") return;
-                persistActiveLivePaperState();
-            }, 350);
+            _mutTimer = setTimeout(persistActiveLivePaperState, 40);
         });
         _paperObserver.observe(paper, { childList: true, subtree: true, characterData: true });
     }
@@ -9975,7 +9798,7 @@ async function exportDocumentAs(format) {
     const filename = `${safeBaseName}_CV`;
 
     if (format === "print") {
-        window.print();
+        openPrintPreviewModal();
         return;
     }
 
@@ -9985,9 +9808,19 @@ async function exportDocumentAs(format) {
     const exportMainBtn = document.getElementById("btn-export-main");
     if (exportMainBtn) exportMainBtn.classList.add("exporting-spinner");
 
+    const pagesStack = document.getElementById("cv-a4-pages-stack");
+    const extraPagesEl = document.getElementById("cv-a4-extra-pages");
+    const page1MaskEl = document.getElementById("cv-a4-page1-mask");
+    const sheet1El = document.getElementById("cv-a4-sheet-1");
+    const sheetEls = Array.from(document.querySelectorAll("#cv-a4-pages-stack .cv-a4-page-sheet"));
+    const labelEls = Array.from(document.querySelectorAll("#cv-a4-pages-stack .cv-a4-page-label"));
+
     // Temporarily save scale & styling
     const prevTransform = scaler ? scaler.style.transform : "";
     const prevTransition = scaler ? scaler.style.transition : "";
+    const prevScalerWidth = scaler ? scaler.style.width : "";
+    const prevScalerHeight = scaler ? scaler.style.height : "";
+    const prevStackTransform = pagesStack ? pagesStack.style.transform : "";
     const prevShadow = cvPaper.style.boxShadow;
     const prevBorder = cvPaper.style.border;
 
@@ -9996,15 +9829,92 @@ async function exportDocumentAs(format) {
         if (scaler) {
             scaler.style.transition = "none";
             scaler.style.transform = "none";
+            scaler.style.width = "800px";
+            scaler.style.height = "auto";
         }
+        if (pagesStack) pagesStack.style.transform = "none";
+        labelEls.forEach(l => l.style.display = "none");
+        sheetEls.forEach(s => {
+            s.dataset.prevShadow = s.style.boxShadow || "";
+            s.dataset.prevBorder = s.style.border || "";
+            s.style.boxShadow = "none";
+            s.style.border = "none";
+        });
         cvPaper.style.boxShadow = "none";
         cvPaper.style.border = "none";
 
         // Give browser brief tick to repaint unscaled
-        await new Promise(r => setTimeout(r, 100));
+        await new Promise(r => setTimeout(r, 120));
 
         if (format === "pdf") {
-            if (typeof html2pdf !== "undefined") {
+            const jsPDFClass = window.jspdf?.jsPDF || window.jsPDF;
+            if (typeof html2canvas !== "undefined" && jsPDFClass) {
+                if (extraPagesEl) extraPagesEl.style.display = "none";
+                if (page1MaskEl) page1MaskEl.style.display = "none";
+                if (sheet1El) {
+                    sheet1El.style.height = "auto";
+                    sheet1El.style.overflow = "visible";
+                }
+                const prevPaperPos = cvPaper.style.position;
+                const prevPaperHeight = cvPaper.style.height;
+                cvPaper.style.position = "relative";
+                cvPaper.style.height = "auto";
+                await new Promise(r => setTimeout(r, 60));
+
+                const fullH = Math.max(cvPaper.scrollHeight || 0, 1131);
+                let breaks = [0];
+                try {
+                    const parsed = JSON.parse(cvPaper.dataset.a4Breaks || "[0]");
+                    if (Array.isArray(parsed) && parsed.length > 0) breaks = parsed;
+                } catch (e) { }
+
+                const scaleFactor = 2;
+                const fullCanvas = await html2canvas(cvPaper, {
+                    scale: scaleFactor,
+                    useCORS: true,
+                    allowTaint: true,
+                    backgroundColor: "#ffffff",
+                    width: 800,
+                    height: fullH,
+                    windowWidth: 800,
+                    logging: false
+                });
+
+                if (extraPagesEl) extraPagesEl.style.display = "";
+                if (sheet1El) {
+                    sheet1El.style.height = "1131px";
+                    sheet1El.style.overflow = "hidden";
+                }
+                cvPaper.style.position = prevPaperPos;
+                cvPaper.style.height = prevPaperHeight;
+
+                const pdf = new jsPDFClass("p", "mm", "a4");
+                const PAGE_W_PX = 800 * scaleFactor;
+                const PAGE_H_PX = 1131 * scaleFactor;
+                const EXTRA_TOP_PX = 34 * scaleFactor;
+
+                for (let p = 0; p < breaks.length; p++) {
+                    if (p > 0) pdf.addPage();
+                    const startY = Math.max(0, Math.round(breaks[p] * scaleFactor));
+                    const endY = Math.min(fullCanvas.height, p + 1 < breaks.length ? Math.round(breaks[p + 1] * scaleFactor) : fullCanvas.height);
+                    const topPad = p > 0 ? EXTRA_TOP_PX : 0;
+                    const sliceH = Math.min(PAGE_H_PX - topPad, Math.max(1, endY - startY));
+
+                    const pageCanvas = document.createElement("canvas");
+                    pageCanvas.width = PAGE_W_PX;
+                    pageCanvas.height = PAGE_H_PX;
+                    const ctx = pageCanvas.getContext("2d");
+                    ctx.fillStyle = "#ffffff";
+                    ctx.fillRect(0, 0, PAGE_W_PX, PAGE_H_PX);
+                    if (sliceH > 0 && startY < fullCanvas.height) {
+                        ctx.drawImage(fullCanvas, 0, startY, PAGE_W_PX, sliceH, 0, topPad, PAGE_W_PX, sliceH);
+                    }
+                    const imgData = pageCanvas.toDataURL("image/jpeg", 0.98);
+                    pdf.addImage(imgData, "JPEG", 0, 0, 210, 297);
+                }
+                pdf.save(`${filename}.pdf`);
+                showToast(`✅ "${filename}.pdf" downloaded successfully!`);
+            } else if (typeof html2pdf !== "undefined") {
                 const opt = {
                     margin: 0,
                     filename: `${filename}.pdf`,
@@ -10098,9 +10008,18 @@ async function exportDocumentAs(format) {
         if (scaler) {
             scaler.style.transform = prevTransform;
             scaler.style.transition = prevTransition;
+            scaler.style.width = prevScalerWidth;
+            scaler.style.height = prevScalerHeight;
         }
+        if (pagesStack) pagesStack.style.transform = prevStackTransform;
+        labelEls.forEach(l => l.style.display = "");
+        sheetEls.forEach(s => {
+            s.style.boxShadow = s.dataset.prevShadow || "";
+            s.style.border = s.dataset.prevBorder || "";
+        });
         cvPaper.style.boxShadow = prevShadow;
         cvPaper.style.border = prevBorder;
+        if (typeof resizePreview === "function") resizePreview();
         if (exportMainBtn) exportMainBtn.classList.remove("exporting-spinner");
     }
 }
@@ -19789,12 +19708,43 @@ function updateLivePreview(immediateHistory = false, forceRegenerate = false) {
     // Pre-apply Profile Photo Shape & Size
     applyPhotoStyles(settings);
 
+    const renderedCountry = paper.dataset.renderedCountry || (typeof sessionStorage !== "undefined" && sessionStorage.getItem("cv_cached_paper_country"));
+    const renderedTemplate = paper.dataset.renderedTemplate || (typeof sessionStorage !== "undefined" && sessionStorage.getItem("cv_cached_paper_template"));
+    const renderedHidden = paper.dataset.renderedHiddenModules;
     const currentHidden = JSON.stringify(settings.hiddenModules || []);
-    paper.dataset.renderedCountry = effectiveCountry;
-    paper.dataset.renderedTemplate = effectiveTemplateId;
-    paper.dataset.renderedHiddenModules = currentHidden;
+    const isDifferentCountry = renderedCountry && effectiveCountry && renderedCountry !== effectiveCountry;
+    const isDifferentTemplate = renderedTemplate && effectiveTemplateId && renderedTemplate !== effectiveTemplateId;
+    const isDifferentModules = renderedHidden && renderedHidden !== currentHidden;
+    const hasValidCachedDom = paper.children.length > 0 && !isDifferentCountry && !isDifferentTemplate && !isDifferentModules;
 
-    if (effectiveCountry === "austria") {
+    if (!forceRegenerate && hasValidCachedDom) {
+        paper.dataset.renderedCountry = effectiveCountry;
+        paper.dataset.renderedTemplate = effectiveTemplateId;
+        paper.dataset.renderedHiddenModules = currentHidden;
+
+        // Rebind photo clicks on cached DOM if needed
+        const photoInput = document.getElementById("photo-upload-input") || document.getElementById("file-photo-upload");
+        if (photoInput) {
+            const photoWraps = paper.querySelectorAll("#cv-at-photo-wrap, #cv-no-photo-wrap, #cv-dk-photo-wrap, #cv-bd3-photo-wrap, #cv-fr-photo-wrap, #cv-de-photo-wrap, #cv-kr-photo-wrap, #cv-jp-photo-wrap, #cv-avatar-container");
+            photoWraps.forEach(wrap => {
+                if (!wrap.dataset.bound) {
+                    wrap.dataset.bound = "true";
+                    wrap.addEventListener("click", () => {
+                        if (typeof _cvPhotoJustDragged !== "undefined" && _cvPhotoJustDragged) return;
+                        photoInput.click();
+                    });
+                }
+            });
+        }
+        if (effectiveCountry === "japan" && typeof initJapanCircleToggles === "function") {
+            initJapanCircleToggles();
+        }
+    } else {
+        paper.dataset.renderedCountry = effectiveCountry;
+        paper.dataset.renderedTemplate = effectiveTemplateId;
+        paper.dataset.renderedHiddenModules = currentHidden;
+
+        if (effectiveCountry === "austria") {
         paper.innerHTML = getAustriaCVHtml(cv, settings);
         const atPhotoWrap = document.getElementById("cv-at-photo-wrap");
         if (atPhotoWrap) {
@@ -20710,6 +20660,7 @@ function updateLivePreview(immediateHistory = false, forceRegenerate = false) {
             }
         });
     }
+    }
 
     // Apply dynamic photo shape and dimensions after DOM is populated
     applyPhotoStyles(settings);
@@ -20772,33 +20723,321 @@ function updateLivePreview(immediateHistory = false, forceRegenerate = false) {
     } catch(e) {}
 
     // Resize preview to fit page width responsively
-    resizePreview();
     setTimeout(resizePreview, 50);
-    if (!paper.dataset.fontsResizeBound && document.fonts && document.fonts.ready) {
-        paper.dataset.fontsResizeBound = "1";
-        document.fonts.ready.then(() => {
-            if (typeof resizePreview === "function") resizePreview();
+}
+
+function bindA4CloneInteractiveForwarding(extraWrap, paper) {
+    if (!extraWrap || !paper || extraWrap.dataset.a4Bound) return;
+    extraWrap.dataset.a4Bound = "1";
+
+    extraWrap.addEventListener("click", (e) => {
+        const actionEl = e.target.closest('button, a, [onclick], [role="button"], [class*="add"], [class*="del"], [class*="btn"]');
+        if (!actionEl) return;
+        const nodeIdx = actionEl.getAttribute("data-a4-node");
+        if (!nodeIdx) return;
+        const orig = paper.querySelector(`[data-a4-node="${nodeIdx}"]`);
+        if (orig) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (typeof actionEl.blur === "function") actionEl.blur();
+            orig.click();
+        }
+    });
+
+    extraWrap.addEventListener("input", (e) => {
+        const target = e.target.closest('[contenteditable="true"][data-a4-node]');
+        if (!target) return;
+        const nodeIdx = target.getAttribute("data-a4-node");
+        const orig = paper.querySelector(`[data-a4-node="${nodeIdx}"]`);
+        if (orig && orig !== target) {
+            orig.innerHTML = target.innerHTML;
+            orig.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+    });
+
+    extraWrap.addEventListener("focusin", (e) => {
+        const target = e.target.closest('[contenteditable="true"][data-a4-node]');
+        if (!target) return;
+        extraWrap.querySelectorAll(".cv-inline-editing-active").forEach(m => m.classList.remove("cv-inline-editing-active"));
+        target.classList.add("cv-inline-editing-active");
+        const nodeIdx = target.getAttribute("data-a4-node");
+        const orig = paper.querySelector(`[data-a4-node="${nodeIdx}"]`);
+        const sheet = target.closest(".cv-a4-page-sheet");
+        if (!orig || !sheet) return;
+
+        let cloneDel = document.getElementById("cv-clone-inline-del-btn");
+        if (!cloneDel) {
+            cloneDel = document.createElement("button");
+            cloneDel.type = "button";
+            cloneDel.id = "cv-clone-inline-del-btn";
+            cloneDel.className = "cv-direct-inline-del-btn no-print";
+            cloneDel.setAttribute("title", "Delete element");
+            cloneDel.innerHTML = `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg>`;
+        }
+        sheet.appendChild(cloneDel);
+
+        const sRect = sheet.getBoundingClientRect();
+        const tRect = target.getBoundingClientRect();
+        const scale = sRect.width ? (sRect.width / 800) : 1;
+        cloneDel.style.position = "absolute";
+        cloneDel.style.top = `${Math.max(6, (tRect.top - sRect.top) / scale - 10)}px`;
+        cloneDel.style.left = `${Math.min(768, Math.max(6, (tRect.right - sRect.left) / scale - 12))}px`;
+        cloneDel.style.display = "flex";
+        cloneDel.style.zIndex = "30";
+
+        cloneDel.onmousedown = (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            if (typeof _removeActiveInlineElement === "function") {
+                _removeActiveInlineElement(orig);
+            }
+            cloneDel.style.display = "none";
+        };
+    });
+
+    document.addEventListener("mousedown", (e) => {
+        if (!e.target.closest("#cv-a4-extra-pages") && !e.target.closest("#cv-clone-inline-del-btn")) {
+            const cloneDel = document.getElementById("cv-clone-inline-del-btn");
+            if (cloneDel) cloneDel.style.display = "none";
+            extraWrap.querySelectorAll(".cv-inline-editing-active").forEach(m => m.classList.remove("cv-inline-editing-active"));
+        }
+    });
+}
+
+function syncA4LivePreviewPages(paper, pagesStack) {
+    const PAGE_W = 800;
+    const PAGE_H = 1131;
+    const PAGE_GAP = 28;
+    const LABEL_H = 24;
+    const EXTRA_TOP_PAD = 34;
+
+    const extraWrap = document.getElementById("cv-a4-extra-pages");
+    const page1Mask = document.getElementById("cv-a4-page1-mask");
+    const sheet1 = document.getElementById("cv-a4-sheet-1");
+    if (!paper || !pagesStack) return { pageCount: 1, totalStackHeight: LABEL_H + PAGE_H };
+
+    if (extraWrap && document.activeElement && extraWrap.contains(document.activeElement) && document.activeElement.getAttribute("contenteditable") === "true") {
+        const existingPages = 1 + extraWrap.querySelectorAll(".cv-a4-page-block").length;
+        return {
+            pageCount: existingPages,
+            totalStackHeight: existingPages * (LABEL_H + PAGE_H) + (existingPages - 1) * PAGE_GAP
+        };
+    }
+
+    let nodeSeq = 1;
+    paper.querySelectorAll('button, a, [onclick], [contenteditable="true"], [role="button"], [class*="add"], [class*="del"], [class*="btn"]').forEach((el) => {
+        el.setAttribute("data-a4-node", String(nodeSeq++));
+    });
+
+    if (!paper.dataset.a4MutObserved && typeof MutationObserver !== "undefined") {
+        paper.dataset.a4MutObserved = "1";
+        let rafSync = 0;
+        const obs = new MutationObserver((mutations) => {
+            if (paper.dataset.a4Syncing === "1") return;
+            const relevant = mutations.some((m) => {
+                if (m.type === "attributes") {
+                    return m.attributeName === "style" || m.attributeName === "class";
+                }
+                return true;
+            });
+            if (!relevant) return;
+            if (rafSync) cancelAnimationFrame(rafSync);
+            rafSync = requestAnimationFrame(() => {
+                rafSync = 0;
+                if (typeof resizePreview === "function") resizePreview();
+            });
         });
+        obs.observe(paper, { attributes: true, attributeFilter: ["style", "class"], childList: true, subtree: true, characterData: true });
+        paper._a4Obs = obs;
+    }
+
+    paper.dataset.a4Syncing = "1";
+    paper.classList.add("a4-measuring");
+    try {
+        pagesStack.style.transform = "none";
+        paper.style.position = "relative";
+        paper.style.left = "auto";
+        paper.style.top = "auto";
+        paper.style.transform = "none";
+        paper.style.aspectRatio = "auto";
+        paper.style.overflow = "visible";
+        paper.style.width = `${PAGE_W}px`;
+        paper.style.height = "auto";
+        paper.style.minHeight = `${PAGE_H}px`;
+
+        const naturalH = Math.max(paper.scrollHeight || 0, PAGE_H);
+        paper.style.height = `${naturalH}px`;
+        paper.style.overflow = "hidden";
+
+        const breaks = [0];
+        const lineBoxes = [];
+        if (naturalH > PAGE_H + 2) {
+            const paperRect = paper.getBoundingClientRect();
+
+            if (typeof document.createTreeWalker === "function") {
+                const walker = document.createTreeWalker(paper, NodeFilter.SHOW_TEXT, null);
+                const range = document.createRange();
+                let tNode;
+                while ((tNode = walker.nextNode())) {
+                    if (!tNode.nodeValue || !tNode.nodeValue.trim()) continue;
+                    const pEl = tNode.parentElement;
+                    if (!pEl || pEl.closest("script, style, .no-print")) continue;
+                    try {
+                        range.selectNodeContents(tNode);
+                        const rects = range.getClientRects();
+                        for (let rIdx = 0; rIdx < rects.length; rIdx++) {
+                            const r = rects[rIdx];
+                            if (r.height > 1 && r.width > 1) {
+                                lineBoxes.push({ top: r.top - paperRect.top, bottom: r.bottom - paperRect.top, isHeading: /^H[1-6]$/.test(pEl.tagName) });
+                            }
+                        }
+                    } catch (e) { }
+                }
+            }
+
+            paper.querySelectorAll("tr, h1, h2, h3, h4, .cv-skill-tag, .cv-pt-skill-item, .cv-fr-skill-chip, .cv-dk-skill-chip, button").forEach(el => {
+                const r = el.getBoundingClientRect();
+                if (r.height > 1 && r.height < 90) {
+                    lineBoxes.push({ top: r.top - paperRect.top, bottom: r.bottom - paperRect.top, isHeading: /^H[1-6]$/.test(el.tagName) });
+                }
+            });
+
+            let maxContentBottom = 0;
+            for (let i = 0; i < lineBoxes.length; i++) {
+                if (lineBoxes[i].bottom > maxContentBottom) {
+                    maxContentBottom = lineBoxes[i].bottom;
+                }
+            }
+
+            if (maxContentBottom > PAGE_H - 2) {
+                let curY = 0;
+                let guard = 0;
+                while (maxContentBottom - curY > (curY === 0 ? PAGE_H - 2 : PAGE_H - EXTRA_TOP_PAD - 2) && guard < 40) {
+                    guard++;
+                    const availH = (curY === 0) ? (PAGE_H - 18) : (PAGE_H - EXTRA_TOP_PAD - 18);
+                    const targetCut = curY + availH;
+                    let nextCut = targetCut;
+
+                    for (let pass = 0; pass < 8; pass++) {
+                        let adjusted = false;
+                        for (let i = 0; i < lineBoxes.length; i++) {
+                            const box = lineBoxes[i];
+                            if (box.top < nextCut && box.bottom > nextCut && box.top > curY + availH * 0.6) {
+                                nextCut = Math.floor(box.top - 2);
+                                adjusted = true;
+                            } else if (box.isHeading && box.top > curY + availH - 110 && box.top < nextCut && box.top > curY + availH * 0.6) {
+                                nextCut = Math.floor(box.top - 4);
+                                adjusted = true;
+                            }
+                        }
+                        if (!adjusted) break;
+                    }
+
+                    if (nextCut <= curY + 200) nextCut = targetCut;
+                    breaks.push(nextCut);
+                    curY = nextCut;
+                }
+            }
+        }
+        // Move every page cut to the middle of the empty gap between two lines, so no sliver of a cut line shows on either page.
+        if (breaks.length > 1 && typeof lineBoxes !== "undefined") {
+            for (let bi = 1; bi < breaks.length; bi++) {
+                const b0 = breaks[bi];
+                let prevBottom = -Infinity, nextTop = Infinity;
+                for (let li = 0; li < lineBoxes.length; li++) {
+                    const lb = lineBoxes[li];
+                    if (lb.bottom <= b0 + 3 && lb.bottom > prevBottom) prevBottom = lb.bottom;
+                    if (lb.top >= b0 - 3 && lb.top < nextTop) nextTop = lb.top;
+                }
+                if (isFinite(prevBottom) && isFinite(nextTop) && nextTop > prevBottom) {
+                    const mid = Math.round((prevBottom + nextTop) / 2);
+                    if (Math.abs(mid - b0) <= 30 && mid > breaks[bi - 1] + 200) breaks[bi] = mid;
+                }
+            }
+        }
+        paper.dataset.a4Breaks = JSON.stringify(breaks);
+
+        if (sheet1) {
+            sheet1.style.height = `${PAGE_H}px`;
+        }
+
+        if (breaks.length <= 1) {
+            if (page1Mask) page1Mask.style.display = "none";
+            if (extraWrap) extraWrap.innerHTML = "";
+        } else {
+            const firstBreak = breaks[1];
+            if (page1Mask) {
+                page1Mask.style.top = `${firstBreak}px`;
+                page1Mask.style.height = "auto";
+                page1Mask.style.bottom = "-2px";
+                page1Mask.style.display = firstBreak < PAGE_H ? "block" : "none";
+            }
+            if (extraWrap) {
+                const temp = document.createElement("div");
+                temp.innerHTML = paper.innerHTML;
+                temp.querySelectorAll("script").forEach(s => s.remove());
+                temp.querySelectorAll("[id]").forEach(el => el.removeAttribute("id"));
+                const safeCloneHtml = temp.innerHTML;
+
+                const fontFam = paper.style.fontFamily || "";
+                const activeFontVal = paper.style.getPropertyValue("--cv-active-font") || "";
+                const accentVal = paper.style.getPropertyValue("--accent-color") || "";
+                const fontScaleVal = paper.style.getPropertyValue("--cv-font-scale") || "";
+                const euroLogoVal = paper.style.getPropertyValue("--europass-logo-size") || "";
+                const cloneStyleVars = [
+                    fontFam ? `font-family: ${fontFam};` : "",
+                    activeFontVal ? `--cv-active-font: ${activeFontVal};` : "",
+                    accentVal ? `--accent-color: ${accentVal};` : "",
+                    fontScaleVal ? `--cv-font-scale: ${fontScaleVal};` : "",
+                    euroLogoVal ? `--europass-logo-size: ${euroLogoVal};` : ""
+                ].filter(Boolean).join(" ");
+                let extraCloneVars = "";
+                for (let si = 0; si < paper.style.length; si++) {
+                    const pn = paper.style[si];
+                    if (pn.indexOf("--") === 0 && cloneStyleVars.indexOf(pn + ":") === -1) extraCloneVars += `${pn}: ${paper.style.getPropertyValue(pn)}; `;
+                }
+
+                extraWrap.innerHTML = breaks.slice(1).map((startY, idx) => {
+                    const pageNum = idx + 2;
+                    const endY = (idx + 2 < breaks.length) ? breaks[idx + 2] : naturalH;
+                    const sliceH = Math.min(PAGE_H - EXTRA_TOP_PAD, Math.max(120, endY - startY));
+                    return `
+                        <div class="cv-a4-page-block" id="cv-a4-page-${pageNum}">
+                            <div class="cv-a4-page-label">Page ${pageNum}</div>
+                            <div class="cv-a4-page-sheet">
+                                <div class="cv-a4-page-viewport" style="margin-top: ${EXTRA_TOP_PAD}px; height: ${sliceH}px;">
+                                    <div class="${paper.className.replace(/\ba4-measuring\b/g, '').trim()} cv-a4-clone" style="position: relative; top: -${startY}px; width: ${PAGE_W}px; height: ${naturalH}px; ${cloneStyleVars} ${extraCloneVars}">${safeCloneHtml}</div>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                }).join("");
+
+                bindA4CloneInteractiveForwarding(extraWrap, paper);
+            }
+        }
+
+        const pageCount = breaks.length;
+        const totalStackHeight = pageCount * (LABEL_H + PAGE_H) + (pageCount - 1) * PAGE_GAP;
+        return { pageCount, totalStackHeight };
+    } finally {
+        paper.classList.remove("a4-measuring");
+        paper.dataset.a4Syncing = "0";
+        if (paper._a4Obs) paper._a4Obs.takeRecords();
     }
 }
 
-// Recalculates live preview scale transform so the single CV paper fits cleanly inside view column
+// Recalculates live preview scale transform so A4 pages fit inside view column
 function resizePreview() {
     const paper = document.getElementById("cv-paper-render");
     const scaler = document.getElementById("cv-paper-scaler");
+    const pagesStack = document.getElementById("cv-a4-pages-stack");
     if (!paper || !scaler) return;
 
     const baseWidth = 800;
-    paper.style.aspectRatio = "auto";
-    paper.style.width = `${baseWidth}px`;
-    paper.style.height = "auto";
-    paper.style.minHeight = "1130px";
-    const baseHeight = Math.max(paper.scrollHeight || 0, 1130);
+    const { totalStackHeight } = syncA4LivePreviewPages(paper, pagesStack);
+    const baseHeight = totalStackHeight;
     const isMobile = window.innerWidth <= 768;
-
-    // Reset scaler width briefly so CSS grid 1fr column measures its true track width identically on reload & navigation
-    const prevScalerWidth = scaler.style.width;
-    scaler.style.width = "0px";
 
     let parentWidth = 0;
     const parent = scaler.parentElement;
@@ -20809,7 +21048,6 @@ function resizePreview() {
         if (previewPane && previewPane.clientWidth > 50) {
             parentWidth = previewPane.clientWidth;
         } else {
-            scaler.style.width = prevScalerWidth;
             parentWidth = isMobile ? window.innerWidth : Math.max(window.innerWidth - 720, 380);
         }
     }
@@ -20836,14 +21074,14 @@ function resizePreview() {
     scaler.style.overflow = "hidden";
     scaler.style.margin = "0 auto";
 
-    paper.style.position = "absolute";
-    paper.style.left = "0";
-    paper.style.top = "0";
-    paper.style.transform = `scale(${scale})`;
-    paper.style.transformOrigin = "top left";
-    paper.style.width = `${baseWidth}px`;
-    paper.style.height = `${baseHeight}px`;
-    paper.style.minHeight = "unset";
+    if (pagesStack) {
+        pagesStack.style.position = "absolute";
+        pagesStack.style.left = "0";
+        pagesStack.style.top = "0";
+        pagesStack.style.transform = `scale(${scale})`;
+        pagesStack.style.transformOrigin = "top left";
+        pagesStack.style.width = `${baseWidth}px`;
+    }
 }
 
 // Controls mobile-specific customizer layout (Continuous All Sections scroll)
@@ -23913,8 +24151,6 @@ function saveCurrentDocument() {
         // Update existing document
         appState.documents[docIdx].cvData = JSON.parse(JSON.stringify(appState.cvData));
         appState.documents[docIdx].settings = JSON.parse(JSON.stringify(appState.customizerSettings));
-        appState.documents[docIdx].country = curCountry || appState.documents[docIdx].country || "standard";
-        appState.documents[docIdx].template = curTemplate || appState.documents[docIdx].template || "standard";
         appState.documents[docIdx].meta = dateStr;
 
         sessionStorage.setItem("cv_active_doc_id", currentId);
@@ -23944,8 +24180,6 @@ function saveCurrentDocument() {
                     title: title,
                     type: "Resume",
                     meta: dateStr,
-                    country: curCountry || "standard",
-                    template: curTemplate || "standard",
                     settings: JSON.parse(JSON.stringify(appState.customizerSettings)),
                     cvData: JSON.parse(JSON.stringify(appState.cvData))
                 };
@@ -23999,19 +24233,11 @@ function createNewDocumentFromCustomizer() {
             }
             if (!Array.isArray(appState.documents)) appState.documents = [];
 
-            const curCountry = appState.customizerSettings?.country || appState.selectedCountry;
-            const curTemplate = appState.customizerSettings?.templateId || appState.selectedTemplate;
-            if (appState.customizerSettings) {
-                if (curCountry) appState.customizerSettings.country = curCountry;
-                if (curTemplate) appState.customizerSettings.templateId = curTemplate;
-            }
             const newDoc = {
                 id: "doc_" + Date.now(),
                 title: title,
                 type: "Resume",
                 meta: dateStr,
-                country: curCountry || "standard",
-                template: curTemplate || "standard",
                 settings: JSON.parse(JSON.stringify(appState.customizerSettings)),
                 cvData: JSON.parse(JSON.stringify(appState.cvData))
             };
@@ -24279,7 +24505,7 @@ function triggerFullPageTranslation(lang) {
         let attempts = 0;
         const timer = setInterval(function() {
             attempts++;
-            if (triggerCombo() || attempts > 25) {
+            if (triggerCombo() || attempts > 60) {
                 clearInterval(timer);
             }
         }, 150);
@@ -24615,11 +24841,8 @@ function initAuthSystem() {
 
     // Helper: Real-time verification with Supabase (Live Session Watcher)
     let isVerifyingSession = false;
-    let lastSessionVerifyAt = 0;
-    async function validateCurrentSessionWithSupabase(force = false) {
-        if (isVerifyingSession || document.hidden) return;
-        const now = Date.now();
-        if (!force && (now - lastSessionVerifyAt) < 15000) return;
+    async function validateCurrentSessionWithSupabase() {
+        if (isVerifyingSession) return;
         const savedUserStr = localStorage.getItem("current_user") || localStorage.getItem("cv_user_auth");
         if (!savedUserStr) return;
         try {
@@ -24632,7 +24855,6 @@ function initAuthSystem() {
 
             if (typeof isUserActiveInSupabase === "function") {
                 isVerifyingSession = true;
-                lastSessionVerifyAt = now;
                 const isActive = await isUserActiveInSupabase(email);
                 isVerifyingSession = false;
 
@@ -24648,12 +24870,12 @@ function initAuthSystem() {
     window.validateCurrentSessionWithSupabase = validateCurrentSessionWithSupabase;
 
     // REAL-TIME AUTO LOGOUT WATCHERS:
-    // 1. Heartbeat check every 20 seconds on visible page
+    // 1. Heartbeat check every 6 seconds on active page
     setInterval(function() {
-        if (!document.hidden && typeof isUserLoggedIn === "function" && isUserLoggedIn()) {
+        if (typeof isUserLoggedIn === "function" && isUserLoggedIn()) {
             validateCurrentSessionWithSupabase();
         }
-    }, 20000);
+    }, 6000);
 
     // 2. Check instantly when user unlocks phone or switches back to tab
     window.addEventListener("focus", function() {
@@ -27741,31 +27963,11 @@ function applyAdminFilters() {
         });
     }
 
-    // Deduplicate CVs by id and count CVs belonging to registered users so Control Center matches Registered Users table
-    const seenCvIds = new Set();
-    const dedupedCvs = [];
-    for (const c of adminCvsCache) {
-        if (c && c.id && !seenCvIds.has(c.id)) {
-            seenCvIds.add(c.id);
-            dedupedCvs.push(c);
-        }
-    }
-    adminCvsCache = dedupedCvs;
-
-    const registeredEmailSet = new Set(
-        adminUsersCache
-            .map(u => (u.email || "").toLowerCase().trim())
-            .filter(Boolean)
-    );
-    const activeUserCvsCount = adminUsersCache.length > 0
-        ? adminCvsCache.filter(c => c.user_email && registeredEmailSet.has(c.user_email.toLowerCase().trim())).length
-        : adminCvsCache.length;
-
     if (userCountEl) userCountEl.textContent = `${adminUsersCache.length} Users`;
     if (userBadgeEl) {
         userBadgeEl.textContent = isAdminLiveFilterActive ? `${filteredUsers.length} Live Users` : `${filteredUsers.length} Users`;
     }
-    if (cvCountEl) cvCountEl.textContent = `${activeUserCvsCount} CVs`;
+    if (cvCountEl) cvCountEl.textContent = `${adminCvsCache.length} CVs`;
 
     // Helper: count CVs belonging to a user's email
     const getUserCvsCount = (email) => {
@@ -28423,8 +28625,27 @@ function openAdminUserInspector(userEmail) {
         if (el) el.checked = adminCtrls[k] !== false;
     });
 
-    // User's Saved CVs (Serial Numbered #1, #2, #3...)
-    const userCvs = adminCvsCache.filter(c => c.user_email && c.user_email.toLowerCase().trim() === cleanEmail);
+    // User's Saved CVs (Serial Numbered #1, #2, #3...) — strictly isolated to this user's email
+    const userCvs = (adminCvsCache || []).filter(c => c.user_email && c.user_email.toLowerCase().trim() === cleanEmail);
+    try {
+        const localUserDocs = JSON.parse(localStorage.getItem(`global_resume_docs_${cleanEmail}`) || "[]");
+        if (Array.isArray(localUserDocs)) {
+            localUserDocs.forEach((ld) => {
+                if (ld && ld.id && !userCvs.some(c => String(c.id) === String(ld.id))) {
+                    userCvs.push({
+                        id: ld.id,
+                        user_email: cleanEmail,
+                        title: ld.title || "Untitled Resume",
+                        template: ld.template || ld.settings?.templateId || ld.settings?.template || "modern-prof",
+                        country: ld.country || ld.settings?.country || "germany",
+                        cv_data: ld.cvData || {},
+                        customizer_settings: ld.settings || {},
+                        updated_at: ld.updatedAt || new Date().toISOString()
+                    });
+                }
+            });
+        }
+    } catch (e) { }
     if (cvsCountBadge) cvsCountBadge.textContent = `${userCvs.length} CVs`;
     if (cvsListEl) {
         if (userCvs.length === 0) {
@@ -28909,85 +29130,75 @@ function initAdminPanel() {
         // 3. Inspect CV (inside User Profile Inspector)
         const inspectBtn = e.target.closest(".btn-admin-load-cv");
         if (inspectBtn) {
-            const cvId = inspectBtn.dataset.cvId;
-            const cv = adminCvsCache.find(c => c.id === cvId) || (await getAdminCvsList()).find(c => c.id === cvId);
+            const cvId = String(inspectBtn.dataset.cvId || "");
+            const inspectedEmail = currentInspectedUserEmail;
+            let cv = (adminCvsCache || []).find(c => String(c.id) === cvId);
+            if (!cv && inspectedEmail) {
+                try {
+                    const localDocs = JSON.parse(localStorage.getItem(`global_resume_docs_${inspectedEmail}`) || "[]");
+                    const ld = (localDocs || []).find(d => String(d.id) === cvId);
+                    if (ld) {
+                        cv = {
+                            id: ld.id,
+                            user_email: inspectedEmail,
+                            title: ld.title || "Untitled Resume",
+                            template: ld.template || ld.settings?.templateId || ld.settings?.template || "modern-prof",
+                            country: ld.country || ld.settings?.country || "germany",
+                            cv_data: ld.cvData || {},
+                            customizer_settings: ld.settings || {}
+                        };
+                    }
+                } catch (err) {}
+            }
+            if (!cv) {
+                const freshList = await getAdminCvsList();
+                cv = (freshList || []).find(c => String(c.id) === cvId);
+            }
             if (cv) {
                 closeAdminUserInspector();
-                let parsedCvData = cv.cv_data || {};
+                let parsedCvData = cv.cv_data || cv.cvData || {};
                 if (typeof parsedCvData === "string") {
                     try { parsedCvData = JSON.parse(parsedCvData); } catch (err) { parsedCvData = {}; }
                 }
-                let parsedSettings = cv.customizer_settings || {};
+                let parsedSettings = cv.customizer_settings || cv.settings || {};
                 if (typeof parsedSettings === "string") {
                     try { parsedSettings = JSON.parse(parsedSettings); } catch (err) { parsedSettings = {}; }
                 }
 
-                const normalizeCountryKey = (val) => {
-                    if (!val || typeof val !== "string") return "";
-                    const low = val.trim().toLowerCase();
-                    if (!low || low === "standard") return "";
-                    if (low === "south korea") return "southkorea";
-                    return low;
-                };
-                let rawCountry = normalizeCountryKey(cv.country) || normalizeCountryKey(parsedSettings.country);
-                if (!rawCountry) {
-                    if (parsedCvData?.armyInfo || parsedCvData?.isBd3Cv) rawCountry = "bangladesh";
-                    else if (parsedCvData?.japanInfo) rawCountry = "japan";
-                    else if (parsedCvData?.koreaInfo) rawCountry = "southkorea";
-                    else rawCountry = "russia";
-                }
-                const rawTemplate = parsedSettings.templateId
-                    || parsedSettings.template
-                    || ((cv.template && String(cv.template).toLowerCase() !== "standard") ? cv.template : null)
-                    || "modern-prof";
+                const _tId = cv.template || parsedSettings.templateId || parsedSettings.template || appState.selectedTemplate || "modern-prof";
+                const _cId = cv.country || parsedSettings.country || appState.selectedCountry || "germany";
 
                 appState.currentDocId = cv.id;
                 appState.cvData = JSON.parse(JSON.stringify(parsedCvData));
-                appState.customizerSettings = JSON.parse(JSON.stringify(parsedSettings));
-                appState.selectedCountry = rawCountry;
-                appState.customizerSettings.country = rawCountry;
-                appState.selectedTemplate = rawTemplate;
-                appState.customizerSettings.templateId = rawTemplate;
-                if (typeof COUNTRY_TEMPLATE_CONFIGS !== "undefined" && COUNTRY_TEMPLATE_CONFIGS[rawCountry]?.region) {
-                    appState.selectedRegion = COUNTRY_TEMPLATE_CONFIGS[rawCountry].region;
+                appState.selectedTemplate = _tId;
+                appState.selectedCountry = _cId;
+                appState.customizerSettings = { ...JSON.parse(JSON.stringify(parsedSettings)), templateId: _tId, country: _cId };
+
+                const paperEl = document.getElementById("cv-paper-render");
+                if (paperEl) {
+                    delete paperEl.dataset.renderedCountry;
+                    delete paperEl.dataset.renderedTemplate;
+                    paperEl.innerHTML = "";
                 }
 
+                syncCustomizerControlsToState();
+                updateLivePreview(true, true);
+                showToast(`Loaded CV "${cv.title || "Resume"}" for admin inspection.`);
                 try {
-                    ["cv_cached_paper_html", "cv_cached_paper_class", "cv_cached_paper_country", "cv_cached_paper_template"].forEach((k) => {
-                        sessionStorage.removeItem(k);
-                        localStorage.removeItem(k);
-                    });
-                    sessionStorage.setItem("cv_active_doc_id", cv.id);
-                    localStorage.setItem("cv_active_doc_id", cv.id);
-                    sessionStorage.setItem("cv_active_template", rawTemplate);
-                    localStorage.setItem("cv_active_template", rawTemplate);
-                    sessionStorage.setItem("cv_active_country", rawCountry);
-                    localStorage.setItem("cv_active_country", rawCountry);
-                    if (appState.selectedRegion) {
-                        sessionStorage.setItem("cv_active_region", appState.selectedRegion);
-                        localStorage.setItem("cv_active_region", appState.selectedRegion);
-                    }
+                    if (_tId) { sessionStorage.setItem("cv_active_template", _tId); localStorage.setItem("cv_active_template", _tId); }
+                    if (_cId) { sessionStorage.setItem("cv_active_country", _cId); localStorage.setItem("cv_active_country", _cId); }
                     sessionStorage.setItem("cv_working_customizer_settings", JSON.stringify(appState.customizerSettings));
                     localStorage.setItem("cv_working_customizer_settings", JSON.stringify(appState.customizerSettings));
                     sessionStorage.setItem("cv_working_cv_data", JSON.stringify(appState.cvData));
                     localStorage.setItem("cv_working_cv_data", JSON.stringify(appState.cvData));
                 } catch (err) {}
 
-                const paperEl = document.getElementById("cv-paper-render");
-                if (paperEl) {
-                    paperEl.dataset.renderedCountry = "";
-                    paperEl.dataset.renderedTemplate = "";
-                    paperEl.dataset.renderedHiddenModules = "";
-                    paperEl.innerHTML = "";
-                }
-
                 switchTab("customize");
-                syncCustomizerControlsToState();
-                updateLivePreview(false, true);
-                showToast(`Loaded CV "${cv.title}" for admin inspection.`);
                 if (typeof CVHistory !== "undefined" && typeof CVHistory.reset === "function") {
                     CVHistory.reset(true);
                 }
+            } else {
+                showToast("Could not load this user's CV document.", "error");
             }
             return;
         }
@@ -29087,7 +29298,6 @@ function initAdminPanel() {
 
     if (!window._adminGuestsPollInterval) {
         window._adminGuestsPollInterval = setInterval(async () => {
-            if (document.hidden) return;
             const av = document.getElementById("view-admin");
             if (!av || av.classList.contains("hidden")) return;
             if (typeof fetchGuestVisitorsFromSupabase === "function") {
@@ -30154,14 +30364,11 @@ function initComplianceTutorialVideo() {
             }
         });
 
-        const syncFsState = function() {
+        document.addEventListener('fullscreenchange', function() {
             var isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
-            box.classList.toggle('is-fullscreen', isFs);
             if (iconFsEnter) iconFsEnter.classList.toggle('hidden', isFs);
             if (iconFsExit) iconFsExit.classList.toggle('hidden', !isFs);
-        };
-        document.addEventListener('fullscreenchange', syncFsState);
-        document.addEventListener('webkitfullscreenchange', syncFsState);
+        });
     }
 
     // Video events
@@ -30206,3 +30413,185 @@ if (document.readyState === "loading") {
 } else {
     initComplianceTutorialVideo();
 }
+
+// Add / delete buttons inside the live preview (page 1 and page 2) change the data only; force the preview to re-render so the new item, bullet or section really appears.
+(function () {
+    let _regenTimer = 0;
+    document.addEventListener("click", function (e) {
+        const btn = e.target && e.target.closest ? e.target.closest("#cv-paper-render button, #cv-a4-extra-pages button") : null;
+        if (!btn) return;
+        clearTimeout(_regenTimer);
+        _regenTimer = setTimeout(function () {
+            if (typeof updateLivePreview === "function") updateLivePreview(false, true);
+        }, 80);
+    });
+})();
+
+// Print Preview dialog: shows every A4 page exactly as it will print, then opens the browser print dialog.
+function openPrintPreviewModal() {
+    const old = document.getElementById("print-preview-modal");
+    if (old) old.remove();
+    const stack = document.getElementById("cv-a4-pages-stack");
+    const sheets = stack ? Array.from(stack.querySelectorAll(".cv-a4-page-sheet")) : [];
+    if (!sheets.length) { if (typeof showToast === "function") showToast("Nothing to print yet."); return; }
+    const scale = Math.min(0.82, Math.max(0.4, (window.innerWidth - 56) / 800));
+    const modal = document.createElement("div");
+    modal.id = "print-preview-modal";
+    modal.setAttribute("translate", "no");
+    modal.innerHTML = '<div class="ppm-bar"><div class="ppm-title">🖨️ Print Preview <span class="ppm-meta">' + sheets.length + (sheets.length > 1 ? " pages" : " page") + ' · A4 · Portrait</span></div>' +
+        '<div class="ppm-actions"><button type="button" class="ppm-btn ppm-primary" id="ppm-print">Print / Save as PDF</button><button type="button" class="ppm-btn" id="ppm-close">Close</button></div></div>' +
+        '<div class="ppm-tip">In the print window choose <b>Save as PDF</b> as the printer, paper size <b>A4</b>, margins <b>None</b> and turn on <b>Background graphics</b>.</div>' +
+        '<div class="ppm-body" id="ppm-body"></div>';
+    const body = modal.querySelector("#ppm-body");
+    sheets.forEach((sheet, i) => {
+        const wrap = document.createElement("div");
+        wrap.className = "ppm-page";
+        wrap.style.width = (800 * scale) + "px";
+        wrap.style.height = (1131 * scale) + "px";
+        const inner = sheet.cloneNode(true);
+        inner.removeAttribute("id");
+        inner.querySelectorAll("[id]").forEach(e => e.removeAttribute("id"));
+        inner.querySelectorAll("[contenteditable]").forEach(e => e.removeAttribute("contenteditable"));
+        inner.style.transform = "scale(" + scale + ")";
+        inner.style.transformOrigin = "top left";
+        inner.style.boxShadow = "none";
+        wrap.appendChild(inner);
+        const num = document.createElement("div");
+        num.className = "ppm-num";
+        num.textContent = "Page " + (i + 1) + " of " + sheets.length;
+        body.appendChild(wrap);
+        body.appendChild(num);
+    });
+    document.body.appendChild(modal);
+    const close = () => modal.remove();
+    modal.querySelector("#ppm-close").addEventListener("click", close);
+    modal.addEventListener("click", e => { if (e.target === modal) close(); });
+    document.addEventListener("keydown", function esc(e) { if (e.key === "Escape") { close(); document.removeEventListener("keydown", esc); } });
+    modal.querySelector("#ppm-print").addEventListener("click", () => {
+        close();
+        setTimeout(() => { try { window.print(); } catch (e) {} }, 150);
+    });
+}
+window.openPrintPreviewModal = openPrintPreviewModal;
+
+// ---- Personal & Address Details: show only the fields the chosen CV format really uses; boxes start empty with a light hint ----
+(function () {
+    const BASE = ["name", "dob", "nat", "gender", "phone", "email", "website", "linkedin", "address"];
+    const MANAGED = BASE.concat(["position", "workArea", "visaStatus", "availability", "fathersName", "mothersName", "religion", "height", "bloodGroup", "maritalStatus", "languages", "nid"]);
+    const BD_MAIN = ["name", "dob", "nat", "gender", "phone", "email", "address", "fathersName", "mothersName", "religion", "height", "bloodGroup", "maritalStatus", "nid"];
+    function allowedFields() {
+        const c = appState.selectedCountry, t = appState.selectedTemplate;
+        if (c === "austria") return ["name", "position", "phone", "email", "address"];
+        if (c === "norway") return ["name", "position", "phone", "email", "linkedin", "address", "visaStatus"];
+        if (c === "southkorea") return ["name", "position", "dob", "nat", "phone", "email", "address", "workArea", "visaStatus", "availability"];
+        if (c === "japan") return ["name", "dob", "nat", "phone", "email", "address"];
+        if (c === "bangladesh") {
+            if (t === "creative-port") return ["name", "dob", "nat", "phone", "email", "linkedin", "address", "position", "religion", "languages"];
+            if (t === "exec-min") return BD_MAIN.concat(["languages"]);
+            if (t === "modern-prof") return BD_MAIN;
+            return BD_MAIN.concat(["website"]);
+        }
+        return BASE;
+    }
+    function applyPersonalFieldMap() {
+        if (!document.getElementById("accordion-personal-details")) return;
+        const allowed = allowedFields();
+        MANAGED.forEach(function (id) {
+            const el = document.getElementById("exp-in-" + id);
+            const row = el && el.closest(".setting-row");
+            if (!row) return;
+            row.style.display = allowed.indexOf(id) === -1 ? "none" : "flex";
+        });
+    }
+    function blankSampleValues() {
+        if (!window.__sampleActive) return;
+        const acc = document.getElementById("accordion-personal-details");
+        if (!acc) return;
+        const inputs = acc.querySelectorAll("input.form-control, textarea.form-control");
+        if (!window.__sampleVals) {
+            window.__sampleVals = {};
+            inputs.forEach(function (i) { if (i.id) window.__sampleVals[i.id] = i.value; });
+        }
+        inputs.forEach(function (i) {
+            if (i.id && !i.dataset.userEdited && i.value === window.__sampleVals[i.id]) i.value = "";
+        });
+    }
+    document.addEventListener("input", function (e) {
+        const t = e.target;
+        if (t && t.closest && t.closest("#accordion-personal-details")) t.dataset.userEdited = "1";
+    }, true);
+    const origVis = window.updateGlobalSettingsFormVisibility;
+    window.updateGlobalSettingsFormVisibility = function () {
+        const r = origVis.apply(this, arguments);
+        applyPersonalFieldMap();
+        return r;
+    };
+    const origPop = window.populateExpertModeInputs;
+    window.populateExpertModeInputs = function () {
+        const r = origPop.apply(this, arguments);
+        blankSampleValues();
+        applyPersonalFieldMap();
+        return r;
+    };
+})();
+
+// ---- Print = Live Preview: when printing, rebuild the exact A4 pages shown in the live preview (same page breaks), one sheet per printed page ----
+(function () {
+    const FREEZE_PROPS = ["display", "position", "top", "right", "bottom", "left", "float", "box-sizing", "width", "height", "min-width", "min-height", "max-width", "max-height",
+        "margin-top", "margin-right", "margin-bottom", "margin-left", "padding-top", "padding-right", "padding-bottom", "padding-left",
+        "border-top-width", "border-right-width", "border-bottom-width", "border-left-width", "border-top-style", "border-right-style", "border-bottom-style", "border-left-style",
+        "border-top-color", "border-right-color", "border-bottom-color", "border-left-color", "border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius", "border-bottom-left-radius",
+        "font-family", "font-size", "font-weight", "font-style", "line-height", "letter-spacing", "text-align", "text-transform", "text-decoration-line", "color",
+        "background-color", "background-image", "background-size", "background-position", "opacity", "flex-direction", "flex-wrap", "flex-grow", "flex-shrink", "flex-basis",
+        "align-items", "align-self", "justify-content", "row-gap", "column-gap", "grid-template-columns", "grid-template-rows", "overflow-x", "overflow-y",
+        "white-space", "word-break", "overflow-wrap", "vertical-align", "list-style-type", "list-style-position", "z-index", "transform", "transform-origin", "order", "zoom"];
+    function buildPrintRoot() {
+        removePrintRoot();
+        const stack = document.getElementById("cv-a4-pages-stack");
+        if (!stack) return;
+        const sheets = Array.from(stack.querySelectorAll(".cv-a4-page-sheet"));
+        if (!sheets.length) return;
+        const root = document.createElement("div");
+        root.id = "cv-print-root";
+        const k = 793.7 / 800; // preview sheet is 800px wide, A4 is 793.7px (210mm) wide
+        sheets.forEach(function (sheet) {
+            const page = document.createElement("div");
+            page.className = "cv-print-page";
+            const inner = sheet.cloneNode(true);
+            // Freeze the live preview's exact computed layout onto the clone so no print-only stylesheet rule can change spacing, widths or page breaks.
+            const liveAll = sheet.querySelectorAll("*");
+            const cloneAll = inner.querySelectorAll("*");
+            if (liveAll.length === cloneAll.length) {
+                for (let n = 0; n < liveAll.length; n++) {
+                    const cs = getComputedStyle(liveAll[n]);
+                    const st = cloneAll[n].style;
+                    for (let q = 0; q < FREEZE_PROPS.length; q++) {
+                        const pr = FREEZE_PROPS[q];
+                        const val = cs.getPropertyValue(pr);
+                        if (val) st.setProperty(pr, val, "important");
+                    }
+                }
+            }
+            inner.querySelectorAll('button, [class*="del-"], [class*="add-"], .cv-inline-delete').forEach(function (e) { e.style.setProperty("display", "none", "important"); });
+            inner.removeAttribute("id");
+            inner.querySelectorAll("[id]").forEach(function (e) { e.removeAttribute("id"); });
+            inner.querySelectorAll("[contenteditable]").forEach(function (e) { e.removeAttribute("contenteditable"); });
+            inner.style.cssText += ";transform:scale(" + k + ");transform-origin:top left;width:800px;height:1131px;margin:0;border:none;box-shadow:none;";
+            const maskEl = inner.querySelector(".cv-a4-bottom-mask");
+            const paperEl = inner.querySelector(":scope > .cv-paper");
+            if (maskEl && paperEl && maskEl.style.display !== "none" && maskEl.style.top) {
+                // hard-clip page 1 at the page cut so nothing below it can ever print
+                paperEl.style.clipPath = "inset(0 0 calc(100% - " + parseFloat(maskEl.style.top) + "px) 0)";
+            }
+            page.appendChild(inner);
+            root.appendChild(page);
+        });
+        document.body.appendChild(root);
+    }
+    function removePrintRoot() {
+        const old = document.getElementById("cv-print-root");
+        if (old) old.remove();
+    }
+    window.addEventListener("beforeprint", buildPrintRoot);
+    window.addEventListener("afterprint", removePrintRoot);
+})();

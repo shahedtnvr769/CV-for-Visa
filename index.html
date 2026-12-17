@@ -11,7 +11,7 @@
     <link
         href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=Dancing+Script:wght@500;700&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Lora:ital,wght@0,400;0,600;1,400&family=Merriweather:ital,wght@0,300;0,400;0,700;1,300&family=Montserrat:wght@400;500;600;700&family=Oswald:wght@400;500;600;700&family=Outfit:wght@300;400;500;600;700;800&family=PT+Serif:ital,wght@0,400;0,700;1,400&family=Cormorant+Garamond:wght@400;600;700&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Poppins:wght@300;400;500;600;700&family=Roboto:wght@300;400;500;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,200..900;1,8..60,200..900&display=swap"
         rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=101.0">
+    <link rel="stylesheet" href="style.css?v=89.0">
     <!-- CRITICAL zero-flicker reload tab handler:
          Immediately detects if user is reloading a non-dashboard tab (via hash or storage)
          and ensures the correct tab is displayed instantly with 0ms flash of dashboard. -->
@@ -1932,7 +1932,7 @@
                                         </div>
                                         <div class="setting-control">
                                             <input type="text" id="exp-in-name" class="form-control"
-                                                placeholder="Enter Full Name">
+                                                placeholder="Your full name">
                                         </div>
                                     </div>
 
@@ -1950,7 +1950,7 @@
                                         </div>
                                         <div class="setting-control">
                                             <input type="text" id="exp-in-dob" class="form-control"
-                                                placeholder="Enter Date of Birth">
+                                                placeholder="DD/MM/YYYY">
                                         </div>
                                     </div>
 
@@ -1967,7 +1967,7 @@
                                         </div>
                                         <div class="setting-control">
                                             <input type="text" id="exp-in-nat" class="form-control"
-                                                placeholder="Enter Nationality">
+                                                placeholder="e.g. Bangladeshi">
                                         </div>
                                     </div>
 
@@ -1984,7 +1984,7 @@
                                         </div>
                                         <div class="setting-control">
                                             <input type="text" id="exp-in-gender" class="form-control"
-                                                placeholder="Enter Gender">
+                                                placeholder="Male / Female">
                                         </div>
                                     </div>
 
@@ -2002,7 +2002,7 @@
                                         </div>
                                         <div class="setting-control">
                                             <input type="text" id="exp-in-phone" class="form-control"
-                                                placeholder="Enter Phone Number">
+                                                placeholder="e.g. +880 1XXX XXXXXX">
                                         </div>
                                     </div>
 
@@ -2020,7 +2020,7 @@
                                         </div>
                                         <div class="setting-control">
                                             <input type="email" id="exp-in-email" class="form-control"
-                                                placeholder="Enter Email Address">
+                                                placeholder="yourname@example.com">
                                         </div>
                                     </div>
 
@@ -2038,7 +2038,7 @@
                                         </div>
                                         <div class="setting-control">
                                             <input type="text" id="exp-in-website" class="form-control"
-                                                placeholder="Enter Website Link">
+                                                placeholder="https://your-website.com">
                                         </div>
                                     </div>
 
@@ -2056,7 +2056,7 @@
                                         </div>
                                         <div class="setting-control">
                                             <input type="text" id="exp-in-linkedin" class="form-control"
-                                                placeholder="Enter LinkedIn Profile">
+                                                placeholder="linkedin.com/in/your-name">
                                         </div>
                                     </div>
 
@@ -2073,7 +2073,7 @@
                                         </div>
                                         <div class="setting-control">
                                             <input type="text" id="exp-in-address" class="form-control"
-                                                placeholder="Enter Address">
+                                                placeholder="House, Road, Area, City, Country">
                                         </div>
                                     </div>
 
@@ -2090,7 +2090,7 @@
                                         </div>
                                         <div class="setting-control">
                                             <input type="text" id="exp-in-position" class="form-control"
-                                                placeholder="Enter Position / Job">
+                                                placeholder="e.g. Farm Worker">
                                         </div>
                                     </div>
 
@@ -2658,12 +2658,12 @@
                                         style="font-size:12.5px; font-weight:700; color:var(--primary-color);">13px</span>
                                 </div>
                                 <div class="setting-control range-slider-wrapper">
-                                    <input type="range" id="font-size-slider" min="10" max="22" step="0.5" value="13"
+                                    <input type="range" id="font-size-slider" min="8" max="26" step="0.5" value="13"
                                         class="range-slider">
                                     <div class="range-labels">
-                                        <span>Small (10px)</span>
+                                        <span>Small (8px)</span>
                                         <span>Normal (13px)</span>
-                                        <span>Large (22px)</span>
+                                        <span>Large (26px)</span>
                                     </div>
                                 </div>
                             </div>
@@ -2909,31 +2909,40 @@
                     </div> <!-- End of preview-header -->
 
 
-                    <!-- Document Render Area (Single continuous A4 paper) Wrapper for scaling -->
+                    <!-- Document Render Area (A4 style multi-page paper stack) Wrapper for scaling -->
                     <div class="cv-paper-scaler" id="cv-paper-scaler">
-                        <div class="cv-paper font-serif density-normal" id="cv-paper-render">
-                            <!-- Synchronous zero-latency preview restore from cache on reload -->
-                            <script>
-                                (function () {
-                                    try {
-                                        var cachedHtml = sessionStorage.getItem("cv_cached_paper_html") || localStorage.getItem("cv_cached_paper_html");
-                                        var cachedClass = sessionStorage.getItem("cv_cached_paper_class") || localStorage.getItem("cv_cached_paper_class");
-                                        var cachedFont = sessionStorage.getItem("cv_cached_paper_font");
-                                        var cachedAccent = sessionStorage.getItem("cv_cached_paper_accent");
-                                        var cachedCountry = sessionStorage.getItem("cv_cached_paper_country") || localStorage.getItem("cv_cached_paper_country") || sessionStorage.getItem("cv_active_country") || localStorage.getItem("cv_active_country");
-                                        var cachedTemplate = sessionStorage.getItem("cv_cached_paper_template") || localStorage.getItem("cv_cached_paper_template") || sessionStorage.getItem("cv_active_template") || localStorage.getItem("cv_active_template");
-                                        var paperEl = document.getElementById("cv-paper-render") || document.currentScript.parentElement;
-                                        if (cachedHtml && paperEl) {
-                                            paperEl.innerHTML = cachedHtml;
-                                            if (cachedClass) paperEl.className = cachedClass;
-                                            if (cachedFont) paperEl.style.fontFamily = cachedFont;
-                                            if (cachedAccent) paperEl.style.setProperty("--accent-color", cachedAccent);
-                                            if (cachedCountry) paperEl.dataset.renderedCountry = cachedCountry;
-                                            if (cachedTemplate) paperEl.dataset.renderedTemplate = cachedTemplate;
-                                        }
-                                    } catch (e) { }
-                                })();
-                            </script>
+                        <div class="cv-a4-pages-stack notranslate" translate="no" id="cv-a4-pages-stack">
+                            <div class="cv-a4-page-block" id="cv-a4-page-1">
+                                <div class="cv-a4-page-label">Page 1</div>
+                                <div class="cv-a4-page-sheet" id="cv-a4-sheet-1">
+                                    <div class="cv-paper font-serif density-normal" id="cv-paper-render">
+                                        <!-- Synchronous zero-latency preview restore from cache on reload -->
+                                        <script>
+                                            (function () {
+                                                try {
+                                                    var cachedHtml = sessionStorage.getItem("cv_cached_paper_html") || localStorage.getItem("cv_cached_paper_html");
+                                                    var cachedClass = sessionStorage.getItem("cv_cached_paper_class") || localStorage.getItem("cv_cached_paper_class");
+                                                    var cachedFont = sessionStorage.getItem("cv_cached_paper_font");
+                                                    var cachedAccent = sessionStorage.getItem("cv_cached_paper_accent");
+                                                    var cachedCountry = sessionStorage.getItem("cv_cached_paper_country") || localStorage.getItem("cv_cached_paper_country") || sessionStorage.getItem("cv_active_country") || localStorage.getItem("cv_active_country");
+                                                    var cachedTemplate = sessionStorage.getItem("cv_cached_paper_template") || localStorage.getItem("cv_cached_paper_template") || sessionStorage.getItem("cv_active_template") || localStorage.getItem("cv_active_template");
+                                                    var paperEl = document.getElementById("cv-paper-render") || document.currentScript.parentElement;
+                                                    if (cachedHtml && paperEl) {
+                                                        paperEl.innerHTML = cachedHtml;
+                                                        if (cachedClass) paperEl.className = cachedClass;
+                                                        if (cachedFont) paperEl.style.fontFamily = cachedFont;
+                                                        if (cachedAccent) paperEl.style.setProperty("--accent-color", cachedAccent);
+                                                        if (cachedCountry) paperEl.dataset.renderedCountry = cachedCountry;
+                                                        if (cachedTemplate) paperEl.dataset.renderedTemplate = cachedTemplate;
+                                                    }
+                                                } catch (e) { }
+                                            })();
+                                        </script>
+                                    </div>
+                                    <div class="cv-a4-bottom-mask" id="cv-a4-page1-mask" style="display: none;"></div>
+                                </div>
+                            </div>
+                            <div id="cv-a4-extra-pages"></div>
                         </div>
                     </div>
                 </section>
@@ -3636,7 +3645,7 @@
     <script type="text/javascript"
         src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
 
-    <script src="supabase.js?v=54.0"></script>
+    <script src="supabase.js?v=53.0"></script>
     <!-- Mobile Template Filter Drawer (mobile only) -->
     <div class="mob-filter-overlay" id="mob-filter-overlay" aria-hidden="true"
         style="display: none; pointer-events: none;"></div>
@@ -4494,7 +4503,7 @@
         </div>
     </div>
 
-    <script src="app.js?v=125.0"></script>
+    <script src="app.js?v=110.0"></script>
 </body>
 
 </html>

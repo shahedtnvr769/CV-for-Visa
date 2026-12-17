@@ -2216,7 +2216,6 @@ input:checked+.slider:before {
     display: flex;
     flex-direction: column;
     gap: 16px;
-    min-width: 0;
 }
 
 .preview-header {
@@ -2600,9 +2599,96 @@ input:checked+.slider:before {
 #cv-paper-scaler {
     width: 100%;
     overflow: hidden;
-    display: block;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+}
+
+.cv-paper.a4-measuring,
+.cv-paper.a4-measuring * {
+    transition: none !important;
+}
+
+.cv-a4-pages-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+    width: 800px;
+    transform-origin: top left;
+}
+
+.cv-a4-page-block {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 800px;
+}
+
+.cv-a4-page-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: #64748b;
+    padding-left: 2px;
+    line-height: 1.2;
+    height: 18px;
+    user-select: none;
+}
+
+.cv-a4-page-sheet {
     position: relative;
-    margin: 0 auto;
+    width: 800px;
+    height: 1131px;
+    background: #ffffff;
+    border: 1px solid var(--border-color);
+    box-shadow: var(--shadow-lg);
+    overflow: hidden;
+    box-sizing: border-box;
+}
+
+.cv-a4-page-sheet > .cv-paper,
+.cv-a4-clone {
+    border: none !important;
+    box-shadow: none !important;
+    margin: 0 !important;
+    min-height: 1131px;
+    aspect-ratio: auto !important;
+    transition: none !important;
+}
+
+.cv-a4-bottom-mask {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: #ffffff;
+    z-index: 3;
+    pointer-events: none;
+}
+
+.cv-a4-page-viewport {
+    width: 800px;
+    overflow: hidden;
+    position: relative;
+}
+
+#cv-a4-extra-pages {
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+}
+
+.cv-a4-clone [contenteditable="true"]:hover {
+    background-color: rgba(13, 118, 110, 0.05);
+    outline: 1.5px dashed rgba(13, 118, 110, 0.45) !important;
+    outline-offset: 2px;
+    border-radius: 3px;
+}
+
+.cv-a4-clone [contenteditable="true"]:focus {
+    background-color: rgba(13, 118, 110, 0.08);
+    outline: 2px solid var(--primary-color, #0d766e) !important;
+    outline-offset: 2px;
+    border-radius: 3px;
 }
 
 /* A4 Paper Dimensions and styles */
@@ -2695,8 +2781,10 @@ input:checked+.slider:before {
    Granular Inline Editing Mode & Direct Red Delete Button for Live Preview
    ========================================================================== */
 .cv-inline-editing-active {
-    outline: none !important;
-    background-color: transparent !important;
+    outline: 2px solid var(--primary-color, #0d766e) !important;
+    outline-offset: 2px;
+    border-radius: 3px;
+    background-color: rgba(13, 118, 110, 0.06) !important;
     cursor: text !important;
 }
 
@@ -5119,18 +5207,6 @@ body:has(#view-dashboard.active:not(.hidden)) .app-main-content,
         gap: 16px;
     }
 
-    .nav-dropdown-container:hover .nav-dropdown-menu {
-        opacity: 0;
-        visibility: hidden;
-        pointer-events: none;
-    }
-
-    .nav-dropdown-container.open .nav-dropdown-menu {
-        opacity: 1;
-        visibility: visible;
-        pointer-events: auto;
-    }
-
     .nav-dropdown-menu {
         position: fixed;
         top: 110px;
@@ -5179,72 +5255,8 @@ body:has(#view-dashboard.active:not(.hidden)) .app-main-content,
     }
 
     .template-cards-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 10px;
-    }
-
-    .template-card {
-        border-radius: 10px;
-        transition: none;
-        contain: layout style;
-    }
-
-    .doc-card {
-        transition: none;
-        contain: layout style;
-    }
-
-    html,
-    body {
-        -webkit-overflow-scrolling: touch;
-        scroll-behavior: auto !important;
-    }
-
-    .app-header {
-        backdrop-filter: none !important;
-        -webkit-backdrop-filter: none !important;
-    }
-
-    .template-card-header {
-        padding: 8px 8px 7px;
-        gap: 6px;
-    }
-
-    .template-serial {
-        width: 20px;
-        height: 20px;
-        min-width: 20px;
-        font-size: 10.5px;
-    }
-
-    .template-card-header h3 {
-        font-size: 11.5px;
-    }
-
-    .template-badge {
-        padding: 2px 6px;
-        font-size: 9px;
-    }
-
-    .template-preview-thumb {
-        height: 165px;
-        padding: 10px;
-    }
-
-    .dummy-cv {
-        width: 100px;
-        height: 142px;
-        padding: 8px;
-        gap: 6px;
-    }
-
-    .template-card-footer {
-        padding: 8px;
-    }
-
-    .template-card-footer .btn {
-        padding: 7px 8px;
-        font-size: 11.5px;
+        grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+        gap: 20px;
     }
 
     /* Mobile Customizer Navigation / Back Button */
@@ -5755,7 +5767,7 @@ body:has(#view-dashboard.active:not(.hidden)) .app-main-content,
    ========================================================================== */
 @page {
     size: A4 portrait;
-    margin: 12mm 12mm 12mm 12mm;
+    margin: 0mm;
 }
 
 @media print {
@@ -5831,16 +5843,13 @@ body:has(#view-dashboard.active:not(.hidden)) .app-main-content,
         box-shadow: none !important;
     }
 
-    /* Reset paper border/shadow for raw page export without altering screen padding */
+    /* Reset paper styles for raw page export without altering screen dimensions/padding */
     .cv-paper {
         border: none !important;
         box-shadow: none !important;
         transform: none !important;
-        height: auto !important;
-        min-height: unset !important;
-        margin: 0 auto !important;
+        margin: 0 !important;
         background: white !important;
-        overflow: visible !important;
     }
 
     #cv-paper-scaler,
@@ -5867,11 +5876,66 @@ body:has(#view-dashboard.active:not(.hidden)) .app-main-content,
         transform: none !important;
         transform-origin: unset !important;
         width: 800px !important;
-        max-width: 100% !important;
-        height: auto !important;
+        max-width: 800px !important;
         min-height: unset !important;
         overflow: visible !important;
+    }
+
+    .cv-a4-pages-stack {
+        display: block !important;
+        width: 800px !important;
+        zoom: 0.99;
+        transform: none !important;
         margin: 0 auto !important;
+        padding: 0 !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+    }
+
+    .cv-a4-pages-stack * {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+    }
+
+    #cv-a4-extra-pages {
+        display: block !important;
+    }
+
+    .cv-a4-page-block {
+        display: block !important;
+        width: 800px !important;
+        margin: 0 auto !important;
+        padding: 0 !important;
+        page-break-after: always !important;
+        break-after: page !important;
+        page-break-inside: avoid !important;
+        break-inside: avoid !important;
+    }
+
+    .cv-a4-page-block:last-child,
+    #cv-a4-extra-pages .cv-a4-page-block:last-child {
+        page-break-after: auto !important;
+        break-after: auto !important;
+    }
+
+    .cv-a4-page-sheet {
+        position: relative !important;
+        width: 800px !important;
+        height: 1131px !important;
+        border: none !important;
+        box-shadow: none !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        overflow: hidden !important;
+        background: #ffffff !important;
+    }
+
+    .cv-a4-page-label {
+        display: none !important;
+    }
+
+    .cv-a4-bottom-mask {
+        display: block !important;
     }
 
     /* Reset content editable markers */
@@ -7187,74 +7251,22 @@ body.logged-in .btn-signup-header-trigger {
 
     /* 3. CV Paper styling matching Live Preview proportions */
     .cv-paper {
-        position: relative !important;
-        width: 210mm !important;
-        max-width: 210mm !important;
-        min-height: 297mm !important;
-        height: auto !important;
-        margin: 0 auto !important;
-        padding: 10mm 8mm !important;
         box-sizing: border-box !important;
         box-shadow: none !important;
         border: none !important;
         transform: none !important;
-        overflow: visible !important;
         background: #ffffff !important;
     }
 
-    /* 4. Increase print font sizes and line height for standard CV sections (respecting Front Size scale) */
-    .cv-hdr-text h1 {
-        font-size: calc(28px * var(--cv-font-scale, 1)) !important;
-    }
-
-    .cv-title {
-        font-size: calc(13.5px * var(--cv-font-scale, 1)) !important;
-    }
-
-    .cv-sec-title {
-        font-size: calc(17.5px * var(--cv-font-scale, 1)) !important;
-    }
-
-    .cv-entry-header {
-        font-size: calc(14px * var(--cv-font-scale, 1)) !important;
-    }
-
-    .cv-entry-role {
-        font-size: calc(13px * var(--cv-font-scale, 1)) !important;
-    }
-
-    .cv-entry-bullets {
-        font-size: calc(13px * var(--cv-font-scale, 1)) !important;
-    }
-
-    .cv-entry-degree {
-        font-size: calc(13px * var(--cv-font-scale, 1)) !important;
-    }
-
-    .cv-skill-tag {
-        font-size: calc(12px * var(--cv-font-scale, 1)) !important;
-    }
-
-    .cv-contact-item,
-    .cv-bd-contact-item {
-        font-size: calc(12.5px * var(--cv-font-scale, 1)) !important;
-    }
-
-    /* 5. Page Break Controls for Multi-Page Printing */
+    /* 4. Page Break Controls for Multi-Page Printing */
     @page {
         size: A4 portrait;
-        margin: 20mm 0mm 0mm 0mm;
+        margin: 0mm;
     }
 
     /* First page has no extra top margin */
     @page :first {
         margin-top: 0mm;
-    }
-
-    /* Language skills section — add extra top margin so it lands lower on page 2 */
-    #cv-section-languages {
-        margin-top: 24px !important;
-        padding-top: 10px !important;
     }
 
     /* Allow smooth section breaks across pages without cutting off text */
@@ -7265,7 +7277,6 @@ body.logged-in .btn-signup-header-trigger {
     .cv-lang-block {
         page-break-inside: avoid !important;
         break-inside: avoid !important;
-        margin-bottom: 14px !important;
     }
 
     /* Headings break cleanly */
@@ -8429,11 +8440,9 @@ body.logged-in .btn-signup-header-trigger {
     .admin-inspector-overlay {
         padding: 10px;
     }
-
     .admin-inspector-body {
         padding: 14px;
     }
-
     .admin-inspector-controls-grid {
         grid-template-columns: 1fr;
     }
@@ -13559,66 +13568,19 @@ body.logged-in .customize-guest-banner {
         overflow: visible !important;
     }
 
-    /* ── 4. KEY FIX: aspect-ratio clips content to 1 page.
-            Remove it so the paper grows with content.
-            overflow:hidden was clipping everything after Work Experience. ── */
+    /* ── 4. Preserve exact Live Preview A4 dimensions & template padding in print ── */
     .cv-paper {
         aspect-ratio: unset !important;
-        overflow: visible !important;
-        height: auto !important;
-        min-height: 0 !important;
-        /* remove the 850px min-height */
-        max-height: none !important;
-        width: 210mm !important;
-        max-width: 210mm !important;
-        margin: 0 auto !important;
-        padding: 10mm 8mm !important;
-        box-sizing: border-box !important;
         border: none !important;
         box-shadow: none !important;
         background: #ffffff !important;
         transform: none !important;
-        position: relative !important;
     }
 
-    /* ── 5. Prevent sections cutting mid-page ── */
-    .cv-render-section,
-    .cv-entry,
-    .cv-bd-section,
-    .cv-bd-table-wrap,
-    .cv-lang-block,
-    .cv-skill-row,
-    .cv-no-section,
-    .cv-no-entry,
-    .cv-pt-entry,
-    .cv-de-entry,
-    .cv-fr-section,
-    .cv-it-section,
-    .cv-no-block,
-    .cv-kr-row,
-    .cv-jp-section {
-        page-break-inside: avoid !important;
-        break-inside: avoid !important;
-    }
-
-    .cv-sec-title,
-    .cv-bd-sec-title,
-    .cv-no-sec-title,
-    .cv-pt-sec-title,
-    .cv-de-sec-title,
-    .cv-fr-sec-title,
-    h1,
-    h2,
-    h3,
-    h4 {
-        page-break-after: avoid !important;
-        break-after: avoid !important;
-    }
-
-    /* ── 6. A4 page size ── */
+    /* ── 5. A4 page size ── */
     @page {
         size: A4 portrait;
-        margin: 12mm 0mm;
+        margin: 0mm;
     }
 
     @page :first {
@@ -16459,109 +16421,6 @@ section[data-purpose="visa-guidance-tutorials"] .object-top {
     }
 }
 
-/* Fullscreen Video Sizing Fix (Mobile & Desktop) */
-#guidance-video-box:fullscreen,
-#guidance-video-box:-webkit-full-screen,
-#guidance-video-box.is-fullscreen {
-    width: 100vw !important;
-    height: 100vh !important;
-    height: 100dvh !important;
-    max-width: none !important;
-    max-height: none !important;
-    aspect-ratio: auto !important;
-    margin: 0 !important;
-    border-radius: 0 !important;
-    border: none !important;
-    background: #000000 !important;
-    display: flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-}
-
-#guidance-video-box:fullscreen #guidance-video-player,
-#guidance-video-box:-webkit-full-screen #guidance-video-player,
-#guidance-video-box.is-fullscreen #guidance-video-player {
-    position: relative !important;
-    inset: auto !important;
-    width: 100% !important;
-    height: 100% !important;
-    max-width: 100% !important;
-    max-height: 100% !important;
-    object-fit: contain !important;
-}
-
-#guidance-video-box:fullscreen #guidance-video-fullscreen-btn,
-#guidance-video-box:-webkit-full-screen #guidance-video-fullscreen-btn,
-#guidance-video-box.is-fullscreen #guidance-video-fullscreen-btn {
-    color: #ffffff !important;
-    background: rgba(15, 23, 42, 0.65) !important;
-    border-radius: 9999px !important;
-    padding: 8px !important;
-}
-
-#guidance-video-box:fullscreen #guidance-video-fullscreen-btn svg,
-#guidance-video-box:-webkit-full-screen #guidance-video-fullscreen-btn svg,
-#guidance-video-box.is-fullscreen #guidance-video-fullscreen-btn svg {
-    color: #ffffff !important;
-    fill: #ffffff !important;
-    filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.85)) !important;
-}
-
-#guidance-video-box:fullscreen #guidance-video-bottom-controls,
-#guidance-video-box:-webkit-full-screen #guidance-video-bottom-controls,
-#guidance-video-box.is-fullscreen #guidance-video-bottom-controls {
-    bottom: 18px !important;
-    left: 16px !important;
-    right: 16px !important;
-    padding: 10px 14px !important;
-    border-radius: 12px !important;
-    background: rgba(15, 23, 42, 0.72) !important;
-    backdrop-filter: blur(6px) !important;
-    z-index: 30 !important;
-}
-
-#guidance-video-box:fullscreen #guidance-video-volume-btn,
-#guidance-video-box:-webkit-full-screen #guidance-video-volume-btn,
-#guidance-video-box.is-fullscreen #guidance-video-volume-btn,
-#guidance-video-box:fullscreen #guidance-video-volume-btn svg,
-#guidance-video-box:-webkit-full-screen #guidance-video-volume-btn svg,
-#guidance-video-box.is-fullscreen #guidance-video-volume-btn svg,
-#guidance-video-box:fullscreen #guidance-video-volume-text,
-#guidance-video-box:-webkit-full-screen #guidance-video-volume-text,
-#guidance-video-box.is-fullscreen #guidance-video-volume-text,
-#guidance-video-box:fullscreen #guidance-video-time,
-#guidance-video-box:-webkit-full-screen #guidance-video-time,
-#guidance-video-box.is-fullscreen #guidance-video-time {
-    color: #ffffff !important;
-    fill: #ffffff !important;
-    filter: none !important;
-}
-
-#guidance-video-box:fullscreen #guidance-video-progress-container,
-#guidance-video-box:-webkit-full-screen #guidance-video-progress-container,
-#guidance-video-box.is-fullscreen #guidance-video-progress-container {
-    background: rgba(255, 255, 255, 0.3) !important;
-}
-
-#guidance-video-box:fullscreen #guidance-video-progress-bar,
-#guidance-video-box:-webkit-full-screen #guidance-video-progress-bar,
-#guidance-video-box.is-fullscreen #guidance-video-progress-bar {
-    background: #ffffff !important;
-}
-
-#guidance-video-box:fullscreen #guidance-video-progress-bar span,
-#guidance-video-box:-webkit-full-screen #guidance-video-progress-bar span,
-#guidance-video-box.is-fullscreen #guidance-video-progress-bar span {
-    background: #ffffff !important;
-    border-color: #0f172a !important;
-}
-
-#guidance-video-box:fullscreen #guidance-video-volume-slider,
-#guidance-video-box:-webkit-full-screen #guidance-video-volume-slider,
-#guidance-video-box.is-fullscreen #guidance-video-volume-slider {
-    accent-color: #ffffff !important;
-}
-
 /* ==========================================================================
    Full Page Google Translation Styling (Seamless without Banner)
    ========================================================================== */
@@ -17747,11 +17606,11 @@ font[style] {
     transition: transform 0.2s ease;
 }
 
-.upm-switch input:checked+.upm-slider {
+.upm-switch input:checked + .upm-slider {
     background-color: #0f172a;
 }
 
-.upm-switch input:checked+.upm-slider::before {
+.upm-switch input:checked + .upm-slider::before {
     transform: translateX(18px);
 }
 
@@ -17945,7 +17804,7 @@ font[style] {
     padding: 13px 16px;
 }
 
-.upm-toggle-row+.upm-toggle-row {
+.upm-toggle-row + .upm-toggle-row {
     border-top: 1px solid #f1f5f9;
 }
 
@@ -18428,3 +18287,46 @@ font[style] {
         align-items: flex-start;
     }
 }
+
+/* Wider Grid Spacing range: same 5 steps, stronger line spacing at both ends for every template */
+.cv-paper.density-very-compact :is(p, li, span, div, td, th, a):not(svg *) { line-height: 1.18 !important; }
+.cv-paper.density-compact :is(p, li, span, div, td, th, a):not(svg *) { line-height: 1.32 !important; }
+.cv-paper.density-spacious :is(p, li, span, div, td, th, a):not(svg *) { line-height: 1.6 !important; }
+.cv-paper.density-very-spacious :is(p, li, span, div, td, th, a):not(svg *) { line-height: 1.8 !important; }
+.cv-paper.density-very-compact :is(li, p) { margin-top: 0 !important; margin-bottom: 0 !important; }
+.cv-paper.density-very-spacious :is(li, p) { margin-bottom: 5px !important; }
+
+/* Print Preview dialog */
+#print-preview-modal { position: fixed; inset: 0; z-index: 100000; background: rgba(15, 23, 42, 0.72); display: flex; flex-direction: column; align-items: center; font-family: 'Inter', system-ui, sans-serif; }
+#print-preview-modal .ppm-bar { width: 100%; box-sizing: border-box; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 20px; background: #0f172a; color: #fff; }
+#print-preview-modal .ppm-title { font-weight: 700; font-size: 16px; }
+#print-preview-modal .ppm-meta { font-weight: 500; font-size: 12.5px; color: #cbd5e1; margin-left: 8px; }
+#print-preview-modal .ppm-actions { display: flex; gap: 8px; }
+#print-preview-modal .ppm-btn { border: 1px solid #475569; background: transparent; color: #fff; padding: 8px 16px; border-radius: 8px; font-weight: 600; font-size: 13.5px; cursor: pointer; }
+#print-preview-modal .ppm-btn.ppm-primary { background: #c9a24a; border-color: #c9a24a; color: #0f172a; }
+#print-preview-modal .ppm-tip { width: 100%; box-sizing: border-box; padding: 8px 20px; background: #1e293b; color: #e2e8f0; font-size: 12.5px; }
+#print-preview-modal .ppm-body { flex: 1; width: 100%; overflow: auto; display: flex; flex-direction: column; align-items: center; padding: 20px 0 40px; gap: 8px; box-sizing: border-box; }
+#print-preview-modal .ppm-page { background: #fff; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35); overflow: hidden; flex: none; position: relative; }
+#print-preview-modal .ppm-page .cv-a4-page-sheet { border: none; margin: 0; }
+#print-preview-modal .ppm-page button, #print-preview-modal .ppm-page [class*="del-"], #print-preview-modal .ppm-page [class*="add-"] { display: none !important; }
+#print-preview-modal .ppm-page * { pointer-events: none; }
+#print-preview-modal .ppm-num { color: #cbd5e1; font-size: 12px; margin-bottom: 14px; }
+@media print { #print-preview-modal { display: none !important; } }
+/* Hide newer Google Translate banner and keep the page from shifting */
+.VIpgJd-ZVi9od-ORHb-OEVmcd, .VIpgJd-ZVi9od-aZ2wEe-wOHMyf, .VIpgJd-yAWNEb-L7lbkb, #goog-gt-tt { display: none !important; }
+
+#accordion-personal-details .form-control::placeholder { color: #a3acb9; opacity: 1; font-weight: 400; }
+
+/* Print = Live Preview. Only the rebuilt A4 sheets print; everything else on the site is hidden. */
+#cv-print-root { display: none; }
+@page { size: A4 portrait; margin: 0; }
+@media print {
+    html, body { background: #fff !important; margin: 0 !important; padding: 0 !important; height: auto !important; overflow: visible !important; }
+    body > *:not(#cv-print-root) { display: none !important; }
+    #cv-print-root { display: block !important; position: static !important; }
+    #cv-print-root .cv-print-page { display: block !important; position: relative !important; width: 210mm !important; height: 296.4mm !important; overflow: hidden !important; background: #fff !important; break-after: page; page-break-after: always; break-inside: avoid; }
+    #cv-print-root .cv-print-page:last-child { break-after: auto; page-break-after: auto; }
+    #cv-print-root, #cv-print-root * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; visibility: visible !important; }
+    #cv-print-root button, #cv-print-root [class*="del-"], #cv-print-root [class*="add-"], #cv-print-root .cv-inline-delete { display: none !important; }
+}
+@media print { #cv-print-root .cv-a4-bottom-mask { background: #ffffff !important; } }
