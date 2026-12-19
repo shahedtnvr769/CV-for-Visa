@@ -3780,6 +3780,13 @@ function setupDropdownListeners() {
 
     if (templatesTabBtn) {
         templatesTabBtn.addEventListener("click", () => {
+            // Touch screens: a second tap on "Templates" closes the country popup (the sticky :hover state would otherwise keep it open).
+            const isTouch = window.matchMedia && window.matchMedia("(hover: none)").matches;
+            if (isTouch && dropdownContainer && dropdownContainer.classList.contains("open")) {
+                dropdownContainer.classList.remove("open");
+                closeTemplatesDropdown();
+                return;
+            }
             resetTemplatesDropdown();
             if (dropdownContainer) {
                 dropdownContainer.classList.toggle("open");
@@ -5272,6 +5279,7 @@ function setupTemplateListeners() {
         // English CV formats start with Poppins selected; the user can pick any other font afterwards.
         window.__sampleActive = true;
         window.__sampleVals = null;
+        document.querySelectorAll("#accordion-personal-details [data-user-edited]").forEach(function (e) { delete e.dataset.userEdited; });
         if (country !== "japan" && appState.customizerSettings) {
             appState.customizerSettings.font = "poppins";
             try {
@@ -6605,7 +6613,7 @@ const CVHistory = {
             if (typeof syncCustomizerControlsToState === "function") syncCustomizerControlsToState();
             if (typeof populateExpertModeInputs === "function") populateExpertModeInputs();
             if (typeof renderSidebarModulesList === "function") renderSidebarModulesList();
-            if (typeof updateLivePreview === "function") updateLivePreview();
+            if (typeof updateLivePreview === "function") updateLivePreview(false, true);
             if (typeof _deactivateInlineEditing === "function") _deactivateInlineEditing();
         } catch (e) {
             console.error("CVHistory apply error:", e);
@@ -23990,7 +23998,8 @@ function setupDocumentActions() {
                         newDoc.cvData.skills.items = [];
                     }
 
-                    appState.documents.push(newDoc);
+                    if (newDoc.settings && typeof getDocTemplateMeta === "function") { newDoc.settings.docMeta = getDocTemplateMeta(); }
+                appState.documents.push(newDoc);
                     localStorage.setItem(getDocsStorageKey(), JSON.stringify(appState.documents));
 
                     // Sync to Supabase under user email
@@ -24054,6 +24063,16 @@ function setupDocumentActions() {
                 updateLivePreview(true, true);
 
                 showToast(`Loaded "${doc.title}" into customizer.`);
+                const _em = (doc.settings && doc.settings.docMeta) || {};
+                appState.selectedTemplate = doc.selectedTemplate || _em.selectedTemplate || (doc.settings && doc.settings.templateId) || appState.selectedTemplate;
+                if (doc.previewLanguage || _em.previewLanguage) appState.previewLanguage = doc.previewLanguage || _em.previewLanguage;
+                window.__sampleActive = false;
+                try {
+                    if (typeof populateExpertModeInputs === "function") populateExpertModeInputs();
+                    if (typeof renderSidebarModulesList === "function") renderSidebarModulesList();
+                    if (typeof updateGlobalSettingsFormVisibility === "function") updateGlobalSettingsFormVisibility();
+                    updateLivePreview(false, true);
+                } catch (e) {}
                 try {
             const _tId = (typeof templateId !== "undefined" && templateId) || (typeof newDoc !== "undefined" && newDoc.settings?.templateId) || (typeof doc !== "undefined" && doc.settings?.templateId) || (typeof cv !== "undefined" && (cv.template || cv.customizer_settings?.templateId)) || appState.selectedTemplate;
             const _cId = (typeof country !== "undefined" && country) || (typeof newDoc !== "undefined" && newDoc.settings?.country) || (typeof doc !== "undefined" && doc.settings?.country) || (typeof cv !== "undefined" && (cv.country || cv.customizer_settings?.country)) || appState.selectedCountry;
@@ -24152,6 +24171,8 @@ function saveCurrentDocument() {
         appState.documents[docIdx].cvData = JSON.parse(JSON.stringify(appState.cvData));
         appState.documents[docIdx].settings = JSON.parse(JSON.stringify(appState.customizerSettings));
         appState.documents[docIdx].meta = dateStr;
+        if (typeof getDocTemplateMeta === "function") Object.assign(appState.documents[docIdx], getDocTemplateMeta());
+        if (typeof getDocTemplateMeta === "function") appState.documents[docIdx].settings.docMeta = getDocTemplateMeta();
 
         sessionStorage.setItem("cv_active_doc_id", currentId);
         localStorage.setItem("cv_active_doc_id", currentId);
@@ -24179,11 +24200,13 @@ function saveCurrentDocument() {
                     id: "doc_" + Date.now(),
                     title: title,
                     type: "Resume",
+                    ...(typeof getDocTemplateMeta === "function" ? getDocTemplateMeta() : {}),
                     meta: dateStr,
                     settings: JSON.parse(JSON.stringify(appState.customizerSettings)),
                     cvData: JSON.parse(JSON.stringify(appState.cvData))
                 };
 
+                if (newDoc.settings && typeof getDocTemplateMeta === "function") { newDoc.settings.docMeta = getDocTemplateMeta(); }
                 appState.documents.push(newDoc);
                 appState.currentDocId = newDoc.id; // Mark current document
                 sessionStorage.setItem("cv_active_doc_id", newDoc.id);
@@ -24237,12 +24260,14 @@ function createNewDocumentFromCustomizer() {
                 id: "doc_" + Date.now(),
                 title: title,
                 type: "Resume",
+                ...(typeof getDocTemplateMeta === "function" ? getDocTemplateMeta() : {}),
                 meta: dateStr,
                 settings: JSON.parse(JSON.stringify(appState.customizerSettings)),
                 cvData: JSON.parse(JSON.stringify(appState.cvData))
             };
 
-            appState.documents.push(newDoc);
+            if (newDoc.settings && typeof getDocTemplateMeta === "function") { newDoc.settings.docMeta = getDocTemplateMeta(); }
+                appState.documents.push(newDoc);
             appState.currentDocId = newDoc.id; // Switch active context to new document
             sessionStorage.setItem("cv_active_doc_id", newDoc.id);
             localStorage.setItem("cv_active_doc_id", newDoc.id);
@@ -24336,6 +24361,10 @@ async function renderSavedDocuments() {
             templateTitle = "Creative Portfolio";
         }
 
+        const _dm = (doc.settings && doc.settings.docMeta) || {};
+        const _tName = doc.templateName || _dm.templateName;
+        const _tThumb = doc.templateThumbHtml || _dm.templateThumbHtml;
+        if (_tName) templateTitle = _tName;
         // Generate authentic visual template thumbnail preview
         let thumbContent = "";
         if (country === "bangladesh" && (!templateId || templateId === "modern-prof")) {
@@ -24353,6 +24382,9 @@ async function renderSavedDocuments() {
                 ${dummyHtml}
             </div>`;
         }
+        if (_tThumb) {
+            thumbContent = `<div style="width:100%;height:100%;overflow:hidden;background:#fff;pointer-events:none;">${_tThumb}</div>`;
+        }
 
         const card = document.createElement("div");
         card.className = "doc-card";
@@ -24363,7 +24395,7 @@ async function renderSavedDocuments() {
         <div class="doc-template-badge-top" style="position:absolute;top:8px;left:8px;right:8px;display:flex;align-items:center;justify-content:space-between;z-index:3;pointer-events:none;">
           <span style="background:rgba(15,23,42,0.85);backdrop-filter:blur(4px);color:#ffffff;font-size:11px;font-weight:700;padding:3.5px 8px;border-radius:6px;display:inline-flex;align-items:center;gap:6px;box-shadow:0 2px 5px rgba(0,0,0,0.25);max-width:85%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
             <span style="display:inline-flex;width:14px;height:14px;flex-shrink:0;">${flagSvg}</span>
-            <span style="overflow:hidden;text-overflow:ellipsis;">${cName} — ${templateTitle}</span>
+            <span style="overflow:hidden;text-overflow:ellipsis;">${templateTitle.indexOf(cName) !== -1 ? templateTitle : cName + " — " + templateTitle}</span>
           </span>
           <span style="background:rgba(255,255,255,0.92);color:#0f172a;font-size:10px;font-weight:800;padding:2px 6px;border-radius:4px;box-shadow:0 1px 3px rgba(0,0,0,0.15);text-transform:uppercase;">
             ${doc.type || "Resume"}
@@ -24639,6 +24671,9 @@ function translatePage(lang) {
     const elements = document.querySelectorAll("[data-i18n]");
     elements.forEach(el => {
         const key = el.dataset.i18n;
+        // Text translated by our own dictionary must not be translated a second time by Google Translate (that is what garbled country names and labels).
+        if (lang !== "en" && dict[key]) { el.setAttribute("translate", "no"); el.classList.add("notranslate"); }
+        else { el.removeAttribute("translate"); el.classList.remove("notranslate"); }
         if (dict[key]) {
             if (el.tagName === "INPUT" || el.tagName === "TEXTAREA") {
                 el.placeholder = dict[key];
@@ -29834,7 +29869,7 @@ function initProfilePopupsSystem() {
     const pcBioInput = document.getElementById("pc-bio");
     const pcBioCount = document.getElementById("pc-bio-count");
     let pcTempAvatar = null;
-    let pcSelectedAccent = "#0f172a";
+    let pcSelectedAccent = "#ae5537";
     let pcSelectedDensity = "comfortable";
 
     function updateBioCounter() {
@@ -29869,7 +29904,7 @@ function initProfilePopupsSystem() {
         sw.addEventListener("click", () => {
             document.querySelectorAll("#pc-accent-swatches .upm-swatch").forEach((x) => x.classList.remove("active"));
             sw.classList.add("active");
-            pcSelectedAccent = sw.getAttribute("data-color") || "#0f172a";
+            pcSelectedAccent = sw.getAttribute("data-color") || "#ae5537";
         });
     });
 
@@ -29900,7 +29935,7 @@ function initProfilePopupsSystem() {
             if (pcBioInput) pcBioInput.value = u.bio || "";
             updateBioCounter();
 
-            pcSelectedAccent = u.accentColor || "#0f172a";
+            pcSelectedAccent = (u.accentColor && u.accentColor !== "#0f172a" && u.accentColor !== "#475569") ? u.accentColor : "#ae5537";
             document.querySelectorAll("#pc-accent-swatches .upm-swatch").forEach((sw) => {
                 sw.classList.toggle("active", sw.getAttribute("data-color") === pcSelectedAccent);
             });
@@ -29934,6 +29969,7 @@ function initProfilePopupsSystem() {
                 interfaceDensity: pcSelectedDensity
             };
             persistUserSessionAndSync(updated);
+            if (typeof applyUserAccent === "function") applyUserAccent();
             closeProfileModal("modal-profile-customization");
             if (typeof showToast === "function") showToast("Profile customization saved! ✨", "success");
         });
@@ -30013,6 +30049,7 @@ function initProfilePopupsSystem() {
                 allowAnalytics: !!document.getElementById("pref-allow-analytics")?.checked
             };
             localStorage.setItem(getPrefStorageKey(u.email), JSON.stringify(prefs));
+            if (prefs.pushNotif && typeof requestBrowserNotificationsPermission === "function") requestBrowserNotificationsPermission();
             closeProfileModal("modal-preference-settings");
             if (typeof showToast === "function") showToast("Preferences saved successfully! ✅", "success");
         });
@@ -30516,9 +30553,38 @@ window.openPrintPreviewModal = openPrintPreviewModal;
             if (i.id && !i.dataset.userEdited && i.value === window.__sampleVals[i.id]) i.value = "";
         });
     }
+    const KR_FIELD = { "exp-in-name": "name", "exp-in-dob": "dob", "exp-in-phone": "phone", "exp-in-email": "email", "exp-in-address": "address", "exp-in-nat": "nationality", "exp-in-position": "position", "exp-in-workArea": "workArea", "exp-in-visaStatus": "visaStatus", "exp-in-availability": "availability" };
+    function syncPersonalExtra(id, val) {
+        const d = appState.cvData;
+        if (!d) return;
+        if (appState.selectedCountry === "southkorea" && Array.isArray(d.profileFields) && KR_FIELD[id]) {
+            const f = d.profileFields.find(function (x) { return x.id === KR_FIELD[id]; });
+            if (f) f.value = val;
+        }
+        if (id === "exp-in-name" && typeof d.signature === "string") d.signature = val;
+    }
+    let _pdRegen = 0;
     document.addEventListener("input", function (e) {
         const t = e.target;
-        if (t && t.closest && t.closest("#accordion-personal-details")) t.dataset.userEdited = "1";
+        if (t && t.closest && t.closest("#accordion-personal-details")) {
+            t.dataset.userEdited = "1";
+            syncPersonalExtra(t.id, t.value);
+            // make sure every CV format shows what the user types right away
+            clearTimeout(_pdRegen);
+            _pdRegen = setTimeout(function () { if (typeof updateLivePreview === "function") updateLivePreview(false, true); }, 160);
+        }
+    }, true);
+    // Clicking a Personal & Address field that still holds the sample text empties it (and the sample text in the live preview), so only the user's own text appears.
+    document.addEventListener("focusin", function (e) {
+        const t = e.target;
+        if (!window.__sampleActive || !t || !t.closest || !t.closest("#accordion-personal-details")) return;
+        if (!(t.matches && t.matches("input.form-control, textarea.form-control")) || t.dataset.userEdited) return;
+        t.dataset.userEdited = "1";
+        // an invisible character empties the sample value in the CV data (an empty string is ignored by some formats)
+        t.value = "\u200B";
+        t.dispatchEvent(new Event("input", { bubbles: true }));
+        t.dispatchEvent(new Event("change", { bubbles: true }));
+        t.value = "";
     }, true);
     const origVis = window.updateGlobalSettingsFormVisibility;
     window.updateGlobalSettingsFormVisibility = function () {
@@ -30595,3 +30661,83 @@ window.openPrintPreviewModal = openPrintPreviewModal;
     window.addEventListener("beforeprint", buildPrintRoot);
     window.addEventListener("afterprint", removePrintRoot);
 })();
+
+// ---- Accent colour: only the dashboard banner behind "YOUR CV" changes, and only for a logged-in user who picked a colour. Everyone else keeps the original terracotta. ----
+function applyUserAccent() {
+    const banner = document.querySelector(".banner-hero-section");
+    if (!banner) return;
+    let color = "";
+    try {
+        const raw = localStorage.getItem("current_user") || localStorage.getItem("cv_user_auth");
+        const u = raw ? JSON.parse(raw) : null;
+        const c = u && u.accentColor;
+        if (c && c !== "#ae5537" && c !== "#0f172a" && c !== "#475569" && /^#[0-9a-fA-F]{6}$/.test(c)) color = c;
+    } catch (e) {}
+    if (banner.dataset.accentApplied !== color) {
+        banner.style.backgroundColor = color;
+        banner.dataset.accentApplied = color;
+    }
+}
+window.applyUserAccent = applyUserAccent;
+applyUserAccent();
+setInterval(applyUserAccent, 1200);
+
+// ---- Push notifications: when the user has "Push Notifications" on, every new site notification also shows as a real browser notification (works on desktop and mobile browsers that allow it). ----
+(function () {
+    const orig = window.addHeaderNotification;
+    if (typeof orig !== "function") return;
+    window.addHeaderNotification = function (title, message, icon) {
+        const r = orig.apply(this, arguments);
+        try {
+            const raw = localStorage.getItem("current_user") || localStorage.getItem("cv_user_auth");
+            const u = raw ? JSON.parse(raw) : null;
+            if (u && u.email && typeof Notification !== "undefined" && Notification.permission === "granted") {
+                let prefs = {};
+                try { prefs = JSON.parse(localStorage.getItem("cv_user_preferences_" + u.email.toLowerCase().trim()) || "{}"); } catch (e) {}
+                if (prefs.pushNotif !== false) new Notification(String(title || "CV for Visa"), { body: String(message || ""), icon: "pictur%20and%20video%20logo/CV%20for%20Visa.png" });
+            }
+        } catch (e) {}
+        return r;
+    };
+})();
+
+// ---- Expert Mode: list only the sections that really exist in the chosen CV format's live preview ----
+(function () {
+    const NOT_IN_PREVIEW = {
+        denmark: ["personal", "signature"],
+        norway: ["personal"],
+        japan: ["personal"],
+        "bangladesh:creative-port": ["personal"]
+    };
+    const orig = window.renderSidebarModulesList;
+    if (typeof orig !== "function") return;
+    window.renderSidebarModulesList = function () {
+        const r = orig.apply(this, arguments);
+        try {
+            const c = appState.selectedCountry, t = appState.selectedTemplate;
+            const hide = (NOT_IN_PREVIEW[c] || []).concat(NOT_IN_PREVIEW[c + ":" + t] || []);
+            const box = document.getElementById("module-list-container");
+            if (box && hide.length) hide.forEach(function (id) {
+                box.querySelectorAll('.module-item[data-module="' + id + '"]').forEach(function (e) { e.remove(); });
+            });
+        } catch (e) {}
+        return r;
+    };
+})();
+
+// Template name + thumbnail of the chosen format (exactly as shown on the Templates page) stored with every saved document.
+function getDocTemplateMeta() {
+    const t = appState.selectedTemplate || (appState.customizerSettings && appState.customizerSettings.templateId);
+    const meta = { selectedCountry: appState.selectedCountry, selectedTemplate: t, previewLanguage: appState.previewLanguage };
+    try {
+        const card = document.querySelector('.template-card[data-template-id="' + t + '"]');
+        if (card) {
+            const h = card.querySelector(".template-card-header h3");
+            const th = card.querySelector(".template-preview-thumb");
+            if (h) meta.templateName = h.textContent.trim();
+            if (th) meta.templateThumbHtml = th.innerHTML.replace(/ id="[^"]*"/g, "");
+        }
+    } catch (e) {}
+    return meta;
+}
+window.getDocTemplateMeta = getDocTemplateMeta;
